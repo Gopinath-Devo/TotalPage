@@ -1,0 +1,44 @@
+<!--
+  TotalPage Original Icon — (c) 2026 Delelu Tech Craft (MIT License)
+  "Stacked Page + Capture Aperture" mark — a different design from the
+  previous browser-frame/scanline concept, built from the exact same
+  Finance Dashboard-inspired palette used across the popup, editor and
+  settings UI (#15171A / #242830 / #383B42 / #F4502B / #D43D1C).
+  To regenerate PNGs from browser: open icons/export-icons.html in Chrome/Edge.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="tp-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#242830"/>
+      <stop offset="100%" stop-color="#15171A"/>
+    </linearGradient>
+    <linearGradient id="tp-aperture" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F4502B"/>
+      <stop offset="100%" stop-color="#D43D1C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Rounded Tile -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#tp-bg)"/>
+
+  <!-- Back Page (slightly offset, suggests a scrollable/long page stack) -->
+  <rect x="34" y="22" width="58" height="76" rx="8" fill="#383B42"/>
+
+  <!-- Front Page (the captured page) -->
+  <rect x="24" y="30" width="58" height="76" rx="8" fill="#F3F5F7"/>
+
+  <!-- Content lines on the captured page -->
+  <rect x="33" y="44" width="40" height="5" rx="2.5" fill="#B9BEC7"/>
+  <rect x="33" y="55" width="40" height="5" rx="2.5" fill="#B9BEC7"/>
+  <rect x="33" y="66" width="26" height="5" rx="2.5" fill="#B9BEC7"/>
+
+  <!-- Full-page capture indicator: orange lines near the bottom show the
+       whole page — right down to the end — has been captured -->
+  <rect x="33" y="78" width="40" height="5" rx="2.5" fill="#F4502B"/>
+  <rect x="33" y="89" width="22" height="5" rx="2.5" fill="#F4502B" opacity="0.55"/>
+
+  <!-- Capture Aperture Badge (bottom-right, overlapping the page corner) -->
+  <circle cx="90" cy="92" r="21" fill="url(#tp-aperture)" stroke="#15171A" stroke-width="3"/>
+  <circle cx="90" cy="92" r="9" fill="none" stroke="#F3F5F7" stroke-width="3.5"/>
+  <circle cx="90" cy="92" r="2.6" fill="#F3F5F7"/>
+</svg>

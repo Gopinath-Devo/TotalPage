@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TotalPage</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="popup">
+    <!-- Dark Top Bar -->
+    <header id="header">
+      <div class="header-left">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 8.5h18" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7 13.5h10M7 17h6" stroke="#F4502B" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <h1 class="app-name">TotalPage</h1>
+      </div>
+      <button id="settingsToggle" type="button" title="Settings">⚙</button>
+    </header>
+
+    <div class="popup-body">
+      <!-- Status Area -->
+      <p id="status">Screen capture in progress…</p>
+
+      <!-- Circular Progress Ring -->
+      <section id="progressContainer" hidden>
+        <div class="ring-loader" aria-label="Capture progress">
+          <svg viewBox="0 0 100 100">
+            <circle class="ring-track" cx="50" cy="50" r="40"></circle>
+            <circle id="ringProgress" class="ring-progress" cx="50" cy="50" r="40"></circle>
+          </svg>
+          <div class="ring-center">
+            <span id="progressPercent">0%</span>
+          </div>
+        </div>
+        <div class="progress-meta">
+          <span id="stepStatus">Preparing…</span>
+        </div>
+        <button id="cancelBtn" type="button">Cancel</button>
+      </section>
+
+      <!-- Settings Panel (initially hidden) -->
+      <section id="settingsPanel" hidden>
+        <div class="setting-row">
+          <label class="tp-checkbox" for="autoStamp">
+            <input class="tp-checkbox__input" type="checkbox" id="autoStamp">
+            <span class="tp-checkbox__box">
+              <svg class="tp-checkbox__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+            <span class="tp-checkbox__label">Auto-stamp URL &amp; time</span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label for="extraDelay">Extra lazy-load delay (ms)</label>
+          <input type="number" id="extraDelay" value="0" min="0" step="100">
+        </div>
+        <div class="setting-row">
+          <label for="defaultFormat">Default format</label>
+          <select id="defaultFormat">
+            <option value="png">PNG</option>
+            <option value="jpg">JPG</option>
+            <option value="pdf">PDF</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Error Display -->
+      <section id="errorDisplay" hidden></section>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

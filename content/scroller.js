@@ -1,0 +1,530 @@
+/**
+ * TotalPage Content Script — scroller.js
+ * (c) 2026 Delelu Tech Craft — MIT Licensed
+ *
+ * Injected by the background service worker to handle:
+ *   • DOM measurement & scroll-target detection
+ *   • Fixed/sticky element neutralization
+ *   • Step-by-step scrolling during capture
+ *
+ * Communicates with background.js via chrome.runtime.onMessage.
+ */
+(() => {
+  "use strict";
+
+  // ── Persistent state across messages within one injection lifetime ──────────
+
+  /** @type {"window"|"element"} */
+  let detectedScrollTarget = "window";
+
+  /** @type {HTMLElement|null} */
+  let scrollableElement = null;
+
+  /** @type {{top: number, left: number, width: number, height: number}|null} */
+  let elementRect = null;
+
+  /** @type {Array<{el: HTMLElement, originalVisibility: string}>} */
+  let fixedStickyElements = [];
+
+  /** Original scroll-behavior values so we can restore them. */
+  let originalScrollBehaviorHTML = "";
+  let originalScrollBehaviorBody = "";
+
+  /** Original scroll position so we can restore it after capture. */
+  let originalScrollPosition = 0;
+
+  // ── Utility helpers ────────────────────────────────────────────────────────
+
+  /**
+   * Wait for one animation frame + a small settling timeout.
+   * @param {number} [ms=80] extra settle time after rAF
+   * @returns {Promise<void>}
+   */
+  function waitForSettle(ms = 80) {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => {
+        setTimeout(resolve, ms);
+      });
+    });
+  }
+
+  /**
+   * Wait for lazy-loaded images currently inside the viewport (or the
+   * scrollable element's visible area) to finish loading. Gives up after
+   * `timeout` ms per image.
+   * @param {number} [timeout=1500]
+   * @returns {Promise<void>}
+   */
+  function waitForLazyImages(timeout = 1500) {
+    const imgs = document.querySelectorAll('img[loading="lazy"]');
+    if (imgs.length === 0) return Promise.resolve();
+
+    const promises = [];
+
+    for (const img of imgs) {
+      // Only care about images that are (roughly) in the current viewport.
+      const rect = img.getBoundingClientRect();
+      const inView =
+        rect.bottom > 0 &&
+        rect.top < window.innerHeight &&
+        rect.right > 0 &&
+        rect.left < window.innerWidth;
+
+      if (!inView) continue;
+      if (img.complete && img.naturalWidth > 0) continue;
+
+      promises.push(
+        new Promise((resolve) => {
+          const timer = setTimeout(resolve, timeout);
+          img.addEventListener(
+            "load",
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+          img.addEventListener(
+            "error",
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true }
+          );
+        })
+      );
+    }
+
+    return Promise.all(promises).then(() => {});
+  }
+
+  // ── Scroll-target detection ────────────────────────────────────────────────
+
+  /**
+   * Detect whether the page scrolls via the document (window) or via an
+   * inner scrollable container (SPA / dashboard / 100vh layout).
+   *
+   * Populates module-level variables: detectedScrollTarget, scrollableElement,
+   * elementRect.
+   *
+   * @returns {{ scrollHeight: number, scrollWidth: number,
+   *             viewportHeight: number, viewportWidth: number,
+   *             devicePixelRatio: number, scrollTarget: string,
+   *             elementRect: object|null }}
+   */
+  function detectScrollTarget() {
+    const docEl = document.documentElement;
+    const body = document.body;
+
+    const docScrollHeight = Math.max(
+      docEl.scrollHeight || 0,
+      body ? body.scrollHeight || 0 : 0
+    );
+    const viewportH = window.innerHeight;
+    const viewportW = window.innerWidth;
+
+    // ── Normal document-level scroll ────────────────────────────────────
+    if (docScrollHeight > viewportH + 10) {
+      detectedScrollTarget = "window";
+      scrollableElement = null;
+      elementRect = null;
+
+      return {
+        scrollHeight: docScrollHeight,
+        scrollWidth: Math.max(
+          docEl.scrollWidth || 0,
+          body ? body.scrollWidth || 0 : 0
+        ),
+        viewportHeight: viewportH,
+        viewportWidth: viewportW,
+        devicePixelRatio: window.devicePixelRatio,
+        scrollTarget: "window",
+        elementRect: null,
+      };
+    }
+
+    // ── SPA / dashboard: scan for the largest inner scrollable element ──
+    let best = null;
+    let bestScrollHeight = 0;
+
+    const allElements = document.querySelectorAll("*");
+    for (let i = 0; i < allElements.length; i++) {
+      const el = allElements[i];
+
+      // Skip tiny elements.
+      if (el.clientWidth < 10 || el.clientHeight < 10) continue;
+
+      const style = getComputedStyle(el);
+      const oy = style.overflowY;
+      if (oy !== "auto" && oy !== "scroll") continue;
+
+      const meaningfulScroll = el.scrollHeight - el.clientHeight;
+      if (meaningfulScroll <= 10) continue;
+
+      if (el.scrollHeight > bestScrollHeight) {
+        bestScrollHeight = el.scrollHeight;
+        best = el;
+      }
+    }
+
+    if (best) {
+      detectedScrollTarget = "element";
+      scrollableElement = best;
+
+      const rect = best.getBoundingClientRect();
+      elementRect = {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      };
+
+      return {
+        scrollHeight: best.scrollHeight,
+        scrollWidth: best.scrollWidth,
+        viewportHeight: best.clientHeight,
+        viewportWidth: best.clientWidth,
+        devicePixelRatio: window.devicePixelRatio,
+        scrollTarget: "element",
+        elementRect,
+      };
+    }
+
+    // Fallback: treat as window even if there's barely any scroll.
+    detectedScrollTarget = "window";
+    scrollableElement = null;
+    elementRect = null;
+
+    return {
+      scrollHeight: docScrollHeight,
+      scrollWidth: Math.max(
+        docEl.scrollWidth || 0,
+        body ? body.scrollWidth || 0 : 0
+      ),
+      viewportHeight: viewportH,
+      viewportWidth: viewportW,
+      devicePixelRatio: window.devicePixelRatio,
+      scrollTarget: "window",
+      elementRect: null,
+    };
+  }
+
+  // ── Fixed / sticky element management ──────────────────────────────────────
+
+  /**
+   * Walk the DOM — including inside open Shadow DOMs — and collect every
+   * element whose computed position is `fixed` or `sticky`, skipping tiny
+   * elements (< 10 × 10). Stores references + their original visibility
+   * value so they can be restored exactly.
+   *
+   * @param {ParentNode} [root=document] - Root to walk; recurses into
+   *   `.shadowRoot` of any element that exposes one (open shadow roots only;
+   *   closed shadow roots are not reachable from content-script context).
+   */
+  function collectFixedStickyElements(root) {
+    const scanRoot = root || document;
+
+    const walker = document.createTreeWalker(
+      scanRoot === document ? document.documentElement : scanRoot,
+      NodeFilter.SHOW_ELEMENT,
+      null
+    );
+
+    let node = walker.currentNode;
+    // When starting from a shadow root, the TreeWalker's currentNode is the
+    // root itself (not an Element in the usual sense) — step to the first
+    // real child so we don't try to inspect the shadow root as an element.
+    if (scanRoot !== document && node === scanRoot) {
+      node = walker.nextNode();
+    }
+
+    while (node) {
+      if (node instanceof HTMLElement) {
+        // Skip very small elements to avoid false positives.
+        const rect = node.getBoundingClientRect();
+        if (rect.width >= 10 && rect.height >= 10) {
+          try {
+            const pos = getComputedStyle(node).position;
+            if (pos === "fixed" || pos === "sticky") {
+              fixedStickyElements.push({
+                el: node,
+                originalVisibility: node.style.getPropertyValue("visibility"),
+              });
+            }
+          } catch (_) {
+            // getComputedStyle can throw on detached / special nodes.
+          }
+        }
+
+        // Recurse into any open shadow root hosted on this element.
+        if (node.shadowRoot) {
+          try {
+            collectFixedStickyElements(node.shadowRoot);
+          } catch (_) {
+            // Best-effort — some shadow roots may reject traversal.
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+  }
+
+  /**
+   * Hide all collected fixed/sticky elements by setting
+   * `visibility: hidden !important`.
+   */
+  function hideFixedSticky() {
+    for (const entry of fixedStickyElements) {
+      try {
+        entry.el.style.setProperty("visibility", "hidden", "important");
+      } catch (_) {
+        // Element may have been removed from the DOM.
+      }
+    }
+  }
+
+  /**
+   * Restore all collected fixed/sticky elements to their original visibility.
+   */
+  function showFixedSticky() {
+    for (const entry of fixedStickyElements) {
+      try {
+        if (entry.originalVisibility) {
+          entry.el.style.setProperty("visibility", entry.originalVisibility);
+        } else {
+          entry.el.style.removeProperty("visibility");
+        }
+      } catch (_) {
+        // Element may have been removed from the DOM.
+      }
+    }
+  }
+
+  // ── Message handlers ───────────────────────────────────────────────────────
+
+  /**
+   * handler: getPageInfo
+   * Returns page measurement data with smart scroll-target detection.
+   */
+  function handleGetPageInfo() {
+    return detectScrollTarget();
+  }
+
+  /**
+   * handler: prepareCapture
+   * Freeze scroll-behavior to "auto" and collect fixed/sticky elements.
+   */
+  function handlePrepareCapture() {
+    const html = document.documentElement;
+    const body = document.body;
+
+    try {
+      // Store originals.
+      originalScrollBehaviorHTML = html.style.getPropertyValue("scroll-behavior");
+      originalScrollBehaviorBody = body
+        ? body.style.getPropertyValue("scroll-behavior")
+        : "";
+
+      // Remember current scroll position.
+      if (detectedScrollTarget === "element" && scrollableElement) {
+        originalScrollPosition = scrollableElement.scrollTop;
+      } else {
+        originalScrollPosition =
+          window.pageYOffset || html.scrollTop || (body ? body.scrollTop : 0);
+      }
+
+      // Force instant scrolling.
+      html.style.setProperty("scroll-behavior", "auto", "important");
+      if (body) {
+        body.style.setProperty("scroll-behavior", "auto", "important");
+      }
+
+      // Hide scrollbars AND freeze CSS animations/transitions so nothing
+      // shifts, fades, or re-paints mid-scroll between captured frames.
+      // Injected/removed as a single <style> tag for a clean, guaranteed
+      // restore regardless of how many elements it affects.
+      if (!document.getElementById("totalpage-hide-scrollbar")) {
+        const style = document.createElement("style");
+        style.id = "totalpage-hide-scrollbar";
+        style.textContent = `
+          html, body, * {
+            scrollbar-width: none !important;
+            animation: none !important;
+            transition: none !important;
+            scroll-behavior: auto !important;
+          }
+          html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+          }
+        `;
+        (document.head || html).appendChild(style);
+      }
+
+      // Collect fixed/sticky elements, including inside open Shadow DOMs
+      // (don't hide yet — Frame 0 keeps the natural page-top appearance).
+      fixedStickyElements = [];
+      collectFixedStickyElements();
+
+      return { ready: true };
+    } catch (err) {
+      // Best-effort cleanup of anything that was already applied, so a
+      // failed prepare step never leaves the page half-modified.
+      handleRestoreCapture();
+      return { error: err && err.message ? err.message : "prepareCapture failed" };
+    }
+  }
+
+  /**
+   * handler: scrollTo
+   * Scroll to `position` and conditionally hide/show fixed/sticky elements
+   * based on the frame number.
+   *
+   * @param {number} position  - desired scrollTop value
+   * @param {number} frame     - 0-based frame index
+   * @returns {Promise<{scrolled: boolean, actualPosition: number}>}
+   */
+  async function handleScrollTo(position, frame) {
+    // ── Fixed/sticky visibility ──────────────────────────────────────
+    if (frame > 0) {
+      hideFixedSticky();
+    } else {
+      // Frame 0 — keep natural page top appearance.
+      showFixedSticky();
+    }
+
+    // ── Perform the scroll ──────────────────────────────────────────
+    if (detectedScrollTarget === "element" && scrollableElement) {
+      scrollableElement.scrollTop = position;
+    } else {
+      window.scrollTo({ top: position, left: 0, behavior: "auto" });
+    }
+
+    // Let the browser settle (rAF + small timeout).
+    await waitForSettle(45);
+
+    // Wait for any lazy images now in the viewport to finish loading.
+    await waitForLazyImages(1200);
+
+    // Extra settle after images to allow layout reflow.
+    await waitForSettle(25);
+
+    // ── Read actual position ────────────────────────────────────────
+    let actualPosition;
+    if (detectedScrollTarget === "element" && scrollableElement) {
+      actualPosition = scrollableElement.scrollTop;
+    } else {
+      actualPosition =
+        window.pageYOffset ||
+        document.documentElement.scrollTop ||
+        (document.body ? document.body.scrollTop : 0);
+    }
+
+    return { scrolled: true, actualPosition };
+  }
+
+  /**
+   * handler: restoreCapture
+   * Undo everything we changed: visibility, scroll-behavior, scroll position.
+   */
+  function handleRestoreCapture() {
+    const html = document.documentElement;
+    const body = document.body;
+
+    try {
+      // Remove temporary scrollbar-hiding style.
+      const hideStyle = document.getElementById("totalpage-hide-scrollbar");
+      if (hideStyle) hideStyle.remove();
+
+      // Restore fixed/sticky visibility.
+      showFixedSticky();
+      fixedStickyElements = [];
+
+      // Restore scroll-behavior.
+      if (originalScrollBehaviorHTML) {
+        html.style.setProperty("scroll-behavior", originalScrollBehaviorHTML);
+      } else {
+        html.style.removeProperty("scroll-behavior");
+      }
+
+      if (body) {
+        if (originalScrollBehaviorBody) {
+          body.style.setProperty(
+            "scroll-behavior",
+            originalScrollBehaviorBody
+          );
+        } else {
+          body.style.removeProperty("scroll-behavior");
+        }
+      }
+
+      // Scroll back to original position.
+      if (detectedScrollTarget === "element" && scrollableElement) {
+        scrollableElement.scrollTop = originalScrollPosition;
+      } else {
+        window.scrollTo({ top: originalScrollPosition, left: 0, behavior: "auto" });
+      }
+    } catch (_) {
+      // Best-effort restoration.
+    }
+
+    return { restored: true };
+  }
+
+  // ── Message router ─────────────────────────────────────────────────────────
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || !message.action) return false;
+
+    const { action } = message;
+
+    // Synchronous handlers.
+    if (action === "getPageInfo") {
+      try {
+        sendResponse(handleGetPageInfo());
+      } catch (err) {
+        sendResponse({ error: err.message || "getPageInfo failed" });
+      }
+      return false; // synchronous — no need to keep channel open
+    }
+
+    if (action === "prepareCapture") {
+      try {
+        sendResponse(handlePrepareCapture());
+      } catch (err) {
+        sendResponse({ error: err.message || "prepareCapture failed" });
+      }
+      return false;
+    }
+
+    // Async handlers — return true to keep the message channel open.
+    if (action === "scrollTo") {
+      (async () => {
+        try {
+          const result = await handleScrollTo(
+            message.position ?? 0,
+            message.frame ?? 0
+          );
+          sendResponse(result);
+        } catch (err) {
+          sendResponse({ error: err.message || "scrollTo failed" });
+        }
+      })();
+      return true; // keep channel open for async sendResponse
+    }
+
+    if (action === "restoreCapture") {
+      try {
+        sendResponse(handleRestoreCapture());
+      } catch (err) {
+        sendResponse({ error: err.message || "restoreCapture failed" });
+      }
+      return false;
+    }
+
+    // Unknown action — do not respond.
+    return false;
+  });
+})();

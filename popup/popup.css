@@ -1,0 +1,298 @@
+/* TotalPage — Minimal Popup Styles
+   Palette sampled from the "Finance Dashboard v1" reference: deep charcoal
+   base, elevated slate cards, and a vivid finance-orange accent. Corners are
+   softly rounded throughout (not sharp/rectangular) to match the reference.
+   (c) 2026 Delelu Tech Craft — MIT Licensed */
+
+:root {
+  --bg: #15171A;             /* Outer charcoal background */
+  --bar-bg: #15171A;
+  --bar-text: #F3F5F7;
+  --surface: #383B42;        /* Elevated slate (cards, inputs) */
+  --surface-2: #2E3138;      /* Slightly recessed surface */
+  --sidebar-bg: #242830;
+  --border: #454952;         /* Visible divider / stroke on dark surfaces */
+  --text: #F3F5F7;
+  --text-muted: #898C94;
+  --accent: #F4502B;         /* Finance Orange */
+  --accent-hover: #D43D1C;
+  --danger: #EF4444;
+  --danger-hover: #b91c1c;
+  --error-bg: #2a1414;
+  --error-border: #7f1d1d;
+  --error-text: #fca5a5;
+  --input-bg: #2E3138;
+  --input-border: #454952;
+  --cb-bg: #2E3138;
+  --cb-border: #52565f;
+  --ring-track: #383B42;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  width: 320px;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#header {
+  background: var(--bar-bg);
+  color: var(--bar-text);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+#settingsToggle {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--bar-text);
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 6px;
+  opacity: 0.75;
+  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+#settingsToggle:hover {
+  opacity: 1;
+  background: rgba(244, 80, 43, 0.14);
+  border-color: var(--border);
+}
+
+.popup-body {
+  padding: 16px;
+  background: var(--bg);
+}
+
+#status {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+#progressContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ── Circular Progress Ring ─────────────────────────────────────────────────
+   Smooth, continuously-rotating circular loader used while a snippet is
+   being captured and stitched — replaces the old segmented block loader.
+   The ring itself slowly and smoothly rotates the whole time (so it never
+   looks static mid-capture), while its stroke-dashoffset eases on every
+   percent update to show real progress. */
+
+.ring-loader {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.ring-loader svg {
+  width: 100%;
+  height: 100%;
+  animation: ring-rotate 2.2s linear infinite;
+}
+
+@keyframes ring-rotate {
+  100% { transform: rotate(360deg); }
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--ring-track);
+  stroke-width: 8;
+}
+
+.ring-progress {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-dasharray: 251.2; /* 2 * PI * r(40) */
+  stroke-dashoffset: 251.2;
+  transition: stroke-dashoffset 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  filter: drop-shadow(0 0 6px rgba(244, 80, 43, 0.55));
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#progressPercent {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+#cancelBtn {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: 999px;
+  padding: 6px 18px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+#cancelBtn:hover:not(:disabled) {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+#cancelBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#settingsPanel {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.setting-row input[type="number"],
+.setting-row select {
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--input-border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  width: 82px;
+}
+
+#errorDisplay {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  border-radius: 10px;
+  color: var(--error-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ── Custom Checkbox (.tp-checkbox) ────────────────────────────────────────
+   18x18, gently rounded corners, exact palette. Checking draws the tick in
+   (stroke-dashoffset 24 -> 0); unchecking reverses the exact same
+   transition back out (0 -> 24) with no asymmetric delay, so the animation
+   never looks inverted. */
+
+.tp-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tp-checkbox__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.tp-checkbox__box {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  border-radius: 6px;
+  background: var(--cb-bg);
+  border: 1px solid var(--cb-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.tp-checkbox:hover .tp-checkbox__box {
+  border-color: var(--accent);
+}
+
+.tp-checkbox__input:checked ~ .tp-checkbox__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.tp-checkbox__check {
+  width: 12px;
+  height: 12px;
+  color: #15171A;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  transform: scale(0.85);
+  transform-origin: center;
+  transition: stroke-dashoffset 0.22s ease, transform 0.22s ease;
+}
+
+.tp-checkbox__input:checked ~ .tp-checkbox__box .tp-checkbox__check {
+  stroke-dashoffset: 0;
+  transform: scale(1);
+}
+
+.tp-checkbox__label {
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: color 0.2s ease;
+}
+
+.tp-checkbox__input:checked ~ .tp-checkbox__label {
+  color: var(--text);
+}

@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "TotalPage",
+  "version": "1.0.0",
+  "author": "Delelu Tech Craft",
+  "description": "Capture full-page screenshots, annotate, and export — 100% free, no accounts, no telemetry. Built by Delelu Tech Craft.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_permissions": ["downloads", "tabs"],
+  "optional_host_permissions": ["<all_urls>"],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "editor/editor.html?mode=settings",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Capture full page"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["editor/editor.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "minimum_chrome_version": "102"
+}

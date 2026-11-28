@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TotalPage</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <!-- Clean Top Navigation & Toolbar (56px) -->
+  <header id="topBar">
+    <div class="bar-left">
+      <button id="backBtn" class="bar-back-btn hidden" type="button" title="Back to Capture">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Back</span>
+      </button>
+      <div class="brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 8.5h18" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M7 13.5h10M7 17h6" stroke="#F4502B" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span id="brandTitle">TotalPage</span>
+      </div>
+    </div>
+
+    <!-- Edit-Mode Annotation & Zoom Controls -->
+    <div id="editToolbar" class="bar-center hidden">
+      <div class="tool-group">
+        <button id="toolSelect" class="tool-btn active" type="button" data-tool="select" title="Select / Move (V)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 3l14 8-6.5 1.8L10 19 5 3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="toolCrop" class="tool-btn" type="button" data-tool="crop" title="Crop (C)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 2v14a2 2 0 002 2h14M18 22V8a2 2 0 00-2-2H2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <div class="tool-group">
+        <button id="toolArrow" class="tool-btn" type="button" data-tool="arrow" title="Arrow (A)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 19L19 5M19 5H9M19 5v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="toolRect" class="tool-btn" type="button" data-tool="rect" title="Rectangle (R)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="toolEllipse" class="tool-btn" type="button" data-tool="ellipse" title="Ellipse (E)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="12" rx="8" ry="6" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="toolHighlight" class="tool-btn" type="button" data-tool="highlight" title="Highlighter (H)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15.5 4.5l4 4L9 19H5v-4L15.5 4.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 21h16" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/></svg>
+        </button>
+        <button id="toolText" class="tool-btn" type="button" data-tool="text" title="Text (T)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 6h14M12 6v13M9 19h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button id="toolBlur" class="tool-btn" type="button" data-tool="blur" title="Blur / Redact (B)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="6" height="6" fill="currentColor" opacity="0.85"/><rect x="14" y="4" width="6" height="6" fill="currentColor" opacity="0.45"/><rect x="9" y="9" width="6" height="6" fill="currentColor" opacity="0.65"/><rect x="4" y="14" width="6" height="6" fill="currentColor" opacity="0.45"/><rect x="14" y="14" width="6" height="6" fill="currentColor" opacity="0.85"/></svg>
+        </button>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <div class="tool-group style-group">
+        <input id="colorPicker" type="color" value="#ef4444" title="Color">
+        <select id="strokeWidth" title="Stroke Width">
+          <option value="2">2px</option>
+          <option value="3" selected>3px</option>
+          <option value="4">4px</option>
+          <option value="6">6px</option>
+          <option value="8">8px</option>
+        </select>
+        <input id="fontSize" type="number" value="18" min="10" max="72" title="Font Size">
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <div class="tool-group">
+        <button id="undoBtn" class="tool-btn" type="button" title="Undo (Ctrl+Z)" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 14L4 9l5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button id="redoBtn" class="tool-btn" type="button" title="Redo (Ctrl+Y)" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M15 14l5-5-5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <div class="zoom-pill">
+        <button id="zoomOutBtn" type="button" title="Zoom Out">−</button>
+        <span id="zoomLabel">Fit</span>
+        <button id="zoomInBtn" type="button" title="Zoom In">+</button>
+      </div>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="bar-right">
+      <div id="viewActions" class="action-group">
+        <button id="enterEditBtn" class="bar-pill-btn" type="button" title="Annotate &amp; Crop">Edit</button>
+        <button id="viewCopyBtn" class="bar-icon-btn" type="button" title="Copy to Clipboard (Ctrl+C)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <button id="viewDeleteBtn" class="bar-icon-btn" type="button" title="Delete Capture">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="viewPdfBtn" class="bar-icon-btn" type="button" title="Download Smart PDF">
+          <span class="pdf-badge">PDF</span>
+        </button>
+        <button id="viewDownloadBtn" class="bar-icon-btn" type="button" title="Download Image (PNG/JPG)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div id="editActions" class="export-wrapper hidden">
+        <button id="exportBtn" class="bar-primary-btn" type="button">
+          <span>Export</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div id="exportMenu" class="hidden">
+          <button id="exportCopy" class="menu-item" type="button">Copy to Clipboard</button>
+          <button id="exportPng" class="menu-item" type="button">Download PNG (Lossless)</button>
+          <div class="menu-divider"></div>
+          <div class="menu-group">
+            <button id="exportJpg" class="menu-item" type="button">Download JPG</button>
+            <div class="menu-sub">
+              <label for="jpgQuality">Quality: <span id="jpgQualityVal">92%</span></label>
+              <input id="jpgQuality" type="range" min="0.1" max="1" step="0.02" value="0.92">
+            </div>
+          </div>
+          <div class="menu-divider"></div>
+          <div class="menu-group">
+            <button id="exportPdf" class="menu-item" type="button">Download Smart PDF</button>
+            <div class="menu-sub">
+              <label for="pdfPageSize">Page Size</label>
+              <select id="pdfPageSize">
+                <option value="letter">US letter portrait</option>
+                <option value="letter-landscape">US letter landscape</option>
+                <option value="legal">US legal portrait</option>
+                <option value="legal-landscape">US legal landscape</option>
+                <option value="a4" selected>A4 portrait</option>
+                <option value="a4-landscape">A4 landscape</option>
+                <option value="full">Full image</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bar-divider"></div>
+
+      <button id="navFilesBtn" class="bar-icon-btn" type="button" title="Saved Files">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 2v6h6M8 13h8M8 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button id="navSettingsBtn" class="bar-icon-btn" type="button" title="Settings">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Container -->
+  <div id="mainLayout">
+    <!-- Left Sidebar (Edit Mode: Collapsible Layers List) -->
+    <aside id="layersSidebar" class="hidden">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Layers</span>
+        <button id="toggleLayersBtn" class="collapse-btn" type="button" title="Collapse Layers">◀</button>
+      </div>
+      <div id="layersList" class="layers-list"></div>
+    </aside>
+
+    <!-- View 1 & 2: Scrollable Capture Viewer & Annotation Studio -->
+    <main id="workspace">
+      <div id="loadingIndicator">
+        <div class="spinner"></div>
+        <p>Stitching full-page capture…</p>
+      </div>
+
+      <div id="stageWrapper" class="hidden">
+        <div id="stampBannerTop" class="stamp-banner hidden"></div>
+
+        <div id="canvasContainer">
+          <canvas id="mainCanvas"></canvas>
+          <canvas id="overlayCanvas"></canvas>
+
+          <div id="cropOverlay" class="hidden">
+            <div id="cropBox">
+              <span id="cropDimensions">0 × 0</span>
+              <div class="crop-actions">
+                <button id="cropApply" type="button">Apply</button>
+                <button id="cropCancel" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="stampBannerBottom" class="stamp-banner hidden"></div>
+      </div>
+    </main>
+
+    <!-- Right Sidebar (Edit Mode: Collapsible Element Properties OR URL/Browser & Date/Time) -->
+    <aside id="frameSidebar" class="hidden">
+      <div class="sidebar-header">
+        <button id="togglePropsBtn" class="collapse-btn" type="button" title="Collapse Panel">▶</button>
+        <span class="sidebar-title">Inspector</span>
+      </div>
+      <!-- Shown when NO annotation is selected -->
+      <div id="frameOptionsPanel">
+        <div class="sidebar-section">
+          <h3>URL &amp; Browser</h3>
+          <div class="option-list" id="frameStyleOptions">
+            <button type="button" class="option-item" data-frame="macos">Mac OS X</button>
+            <button type="button" class="option-item" data-frame="windows">Windows</button>
+            <button type="button" class="option-item" data-frame="url-top">URL on top</button>
+            <button type="button" class="option-item" data-frame="url-bottom">URL on bottom</button>
+            <button type="button" class="option-item active" data-frame="none">None</button>
+          </div>
+        </div>
+        <div class="sidebar-section">
+          <h3>Date &amp; Time of Capture</h3>
+          <div class="option-list" id="dateStyleOptions">
+            <button type="button" class="option-item" data-date="date">Date</button>
+            <button type="button" class="option-item" data-date="datetime">Date &amp; time</button>
+            <button type="button" class="option-item" data-date="iso">ISO</button>
+            <button type="button" class="option-item active" data-date="none">None</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shown when an annotation layer IS selected -->
+      <div id="elementPropsPanel" class="hidden">
+        <div class="sidebar-section">
+          <h3 id="propLayerTitle">Element</h3>
+          <div class="prop-grid">
+            <label class="prop-field"><span>X</span><input id="propX" type="number"></label>
+            <label class="prop-field"><span>Y</span><input id="propY" type="number"></label>
+            <label class="prop-field"><span>W</span><input id="propW" type="number"></label>
+            <label class="prop-field"><span>H</span><input id="propH" type="number"></label>
+          </div>
+        </div>
+
+        <div id="propFillSection" class="sidebar-section hidden">
+          <h3>Fill</h3>
+          <div class="prop-row">
+            <label class="tp-checkbox" for="propFillEnabled">
+              <input class="tp-checkbox__input" type="checkbox" id="propFillEnabled">
+              <span class="tp-checkbox__box">
+                <svg class="tp-checkbox__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+              <span class="tp-checkbox__label">Fill</span>
+            </label>
+            <input id="propFillColor" type="color" value="#ffffff">
+          </div>
+        </div>
+
+        <div id="propOutlineSection" class="sidebar-section hidden">
+          <h3>Outline</h3>
+          <div class="prop-row">
+            <span>Color</span>
+            <input id="propColor" type="color" value="#ef4444">
+          </div>
+          <div class="prop-row">
+            <span>Width</span>
+            <input id="propWidth" class="prop-num" type="number" min="1" max="32">
+          </div>
+        </div>
+
+        <div id="propRadiusSection" class="sidebar-section hidden">
+          <h3 id="propRadiusHeading">Blur</h3>
+          <div class="prop-row">
+            <span>Radius</span>
+            <input id="propRadius" class="prop-num" type="number" min="0" max="64">
+          </div>
+        </div>
+
+        <div id="propTextSection" class="sidebar-section hidden">
+          <h3>Text</h3>
+          <div class="prop-row">
+            <span>Size</span>
+            <input id="propFontSize" class="prop-num" type="number" min="8" max="96">
+          </div>
+          <textarea id="propTextContent" class="prop-textarea" rows="3"></textarea>
+        </div>
+
+        <div class="sidebar-section">
+          <button id="propDeleteBtn" class="prop-delete-btn" type="button">Delete Layer</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- View 3: Saved Files History -->
+    <section id="filesView" class="subpage hidden">
+      <div class="subpage-inner">
+        <h2>Files</h2>
+        <p class="subpage-desc">Your screenshots live locally in TotalPage and stay private on this computer.</p>
+
+        <div class="files-card">
+          <div class="files-toolbar">
+            <label class="tp-checkbox" for="filesSelectAll">
+              <input class="tp-checkbox__input" type="checkbox" id="filesSelectAll">
+              <span class="tp-checkbox__box">
+                <svg class="tp-checkbox__check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </span>
+              <span id="filesSelectedCount" class="tp-checkbox__label">(0 Selected)</span>
+            </label>
+            <div class="files-toolbar-actions">
+              <button id="filesBulkDownload" class="btn-outline" type="button" disabled>Download</button>
+              <button id="filesBulkDelete" class="btn-outline" type="button" disabled>Delete</button>
+            </div>
+          </div>
+          <div id="filesList" class="files-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- View 4: Clean Options / Settings -->
+    <section id="settingsView" class="subpage hidden">
+      <div class="settings-layout">
+        <nav class="settings-nav">
+          <a href="#opt-capture" class="active">Capture</a>
+          <a href="#opt-pdf">PDF export</a>
+          <a href="#opt-downloads">Downloads</a>
+          <a href="#opt-permissions">Permissions</a>
+          <div class="settings-version">TotalPage v1.0.0<br>Changes save automatically</div>
+        </nav>
+
+        <div class="settings-content">
+          <h2>Options</h2>
+
+          <div id="opt-capture" class="settings-group">
+            <h3>Capture</h3>
+            <p class="group-desc">How the screenshot image is saved.</p>
+            <div class="settings-card">
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Image format</div>
+                  <div class="setting-sub">PNG is lossless and matches what is seen on screen; JPG uses compression for smaller files.</div>
+                </div>
+                <div class="segmented" id="optFormatGroup">
+                  <button type="button" data-val="png" class="active">png</button>
+                  <button type="button" data-val="jpg">jpg</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="opt-pdf" class="settings-group">
+            <h3>PDF export</h3>
+            <p class="group-desc">Applies when you download a screenshot as a PDF.</p>
+            <div class="settings-card">
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Paper size</div>
+                  <div class="setting-sub">Specify the format size of PDFs for when exporting to PDF.</div>
+                </div>
+                <select id="optPaperSize" class="opt-select">
+                  <option value="letter">US letter portrait</option>
+                  <option value="letter-landscape">US letter landscape</option>
+                  <option value="legal">US legal portrait</option>
+                  <option value="legal-landscape">US legal landscape</option>
+                  <option value="a4">A4 portrait</option>
+                  <option value="a4-landscape">A4 landscape</option>
+                  <option value="full">Full image</option>
+                </select>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Smart page splitting <span class="free-badge">Included Free</span></div>
+                  <div class="setting-sub">Scan pixel rows near page boundaries to avoid slicing text lines or images in half.</div>
+                </div>
+                <label class="switch">
+                  <input id="optSmartPdf" type="checkbox" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Add URL and date/time <span class="free-badge">Included Free</span></div>
+                  <div class="setting-sub">Automatically stamp your screenshot's URL and capture date/time after capture.</div>
+                </div>
+                <label class="switch">
+                  <input id="optAutoStamp" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="opt-downloads" class="settings-group">
+            <h3>Downloads</h3>
+            <p class="group-desc">Where files are saved and what happens after a capture.</p>
+            <div class="settings-card">
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Directory</div>
+                  <div class="setting-sub">Specify a directory underneath your downloads directory to save screenshots (e.g. <code>screencaptures</code>).</div>
+                </div>
+                <input id="optDirectory" class="opt-text" type="text" placeholder="screencaptures">
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Save as</div>
+                  <div class="setting-sub">Show a "Save as" dialog when downloading screenshots.</div>
+                </div>
+                <label class="switch">
+                  <input id="optSaveAs" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Auto-download files</div>
+                  <div class="setting-sub">Automatically download the screenshot after capture completes.</div>
+                </div>
+                <label class="switch">
+                  <input id="optAutoDownload" type="checkbox">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Extra lazy-load delay (ms)</div>
+                  <div class="setting-sub">Additional wait time per scroll step for slow-loading images or animations.</div>
+                </div>
+                <input id="optExtraDelay" class="opt-number" type="number" min="0" step="100" value="0">
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Fit copies to Google Docs limits</div>
+                  <div class="setting-sub">Auto-resize clipboard copies if they exceed 25,000,000 pixels to prevent paste truncation.</div>
+                </div>
+                <label class="switch">
+                  <input id="optFitDocs" type="checkbox" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div id="opt-permissions" class="settings-group">
+            <h3>Permissions</h3>
+            <p class="group-desc">Live status for every optional permission TotalPage can use. Grant or revoke any of them at any time — nothing here is required for core full-page capture.</p>
+            <div class="settings-card">
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Local file access (file:// URLs) <span id="permFileBadge" class="perm-badge not-granted">NOT GRANTED</span></div>
+                  <div class="setting-sub">Needed to capture pages opened directly from disk. Chrome and Edge require this to be turned on from the extensions page — it cannot be requested from a prompt.</div>
+                  <div id="permFileNote" class="perm-note hidden">Enable "Allow access to file URLs" for TotalPage, then come back to this page.</div>
+                </div>
+                <button id="permFileBtn" class="perm-action-btn" type="button">Open Extension Settings</button>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">All-sites / host access <span id="permHostBadge" class="perm-badge not-granted">NOT GRANTED</span></div>
+                  <div class="setting-sub">Lets TotalPage capture any site in the background without a per-site permission prompt.</div>
+                </div>
+                <button id="permHostBtn" class="perm-action-btn" type="button">Request</button>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Downloads <span id="permDownloadsBadge" class="perm-badge not-granted">NOT GRANTED</span></div>
+                  <div class="setting-sub">Required for custom download directories, the "Save as" dialog, and auto-download.</div>
+                </div>
+                <button id="permDownloadsBtn" class="perm-action-btn" type="button">Request</button>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Clipboard access <span id="permClipboardBadge" class="perm-badge not-granted">NOT GRANTED</span></div>
+                  <div class="setting-sub">Needed for one-click "Copy to Clipboard" exports from the editor.</div>
+                </div>
+                <button id="permClipboardBtn" class="perm-action-btn" type="button">Request</button>
+              </div>
+            </div>
+          </div>
+
+          <footer id="settingsFooter" class="settings-footer">© 2026 Delelu Tech Craft</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Delete Screenshot?</h3>
+      <p id="confirmMessage">This will permanently remove the selected capture from local storage.</p>
+      <div class="modal-actions">
+        <button id="confirmCancelBtn" class="btn-outline" type="button">Cancel</button>
+        <button id="confirmOkBtn" class="btn-danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+
+  <script src="../utils/storage.js"></script>
+  <script src="../utils/smart-pdf.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>

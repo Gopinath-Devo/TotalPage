@@ -2,7 +2,7 @@
   <img src="icons/icon-128.png" width="96" height="96" alt="TotalPage icon">
 </p>
 
-<h1 align="center">TotalPage</h1>
+<h1 align="center">TotalPage - Full Page Screen Capture</h1>
 
 <p align="center">
   Full-page screenshot capture, annotation, and smart PDF export for Chrome and Edge.<br>

@@ -145,8 +145,28 @@
     }
 
     // ── SPA / dashboard: scan for the largest inner scrollable element ──
+    //
+    // This path only exists for genuine 100vh/overflow:hidden app shells
+    // (Notion, Slack, dashboards) where the real content lives in a nested
+    // scroll container. It must NOT fire on an ordinary page whose main
+    // container merely has a few extra pixels of internal overflow (padding,
+    // a sticky composer, rounding) — that previously caused two bugs at
+    // once: the final image was cropped to just that container (losing
+    // surrounding chrome like a fixed sidebar), and elements pinned to the
+    // container via flexbox (not position:fixed/sticky, so our sticky-hider
+    // never caught them) got captured fresh in every frame, appearing
+    // duplicated in the stitched result.
+    //
+    // A candidate must have substantial, genuine extra content — both an
+    // absolute minimum and a meaningful fraction of its own visible height —
+    // and must plausibly BE the main content area (a large fraction of the
+    // viewport), not an incidental widget.
     let best = null;
     let bestScrollHeight = 0;
+
+    const MIN_MEANINGFUL_SCROLL_PX = 160;
+    const MIN_MEANINGFUL_SCROLL_RATIO = 0.3; // at least 30% more content than one view
+    const MIN_VIEWPORT_COVERAGE_RATIO = 0.5; // must span at least half the viewport
 
     const allElements = document.querySelectorAll("*");
     for (let i = 0; i < allElements.length; i++) {
@@ -160,7 +180,10 @@
       if (oy !== "auto" && oy !== "scroll") continue;
 
       const meaningfulScroll = el.scrollHeight - el.clientHeight;
-      if (meaningfulScroll <= 10) continue;
+      if (meaningfulScroll < MIN_MEANINGFUL_SCROLL_PX) continue;
+      if (meaningfulScroll < el.clientHeight * MIN_MEANINGFUL_SCROLL_RATIO) continue;
+      if (el.clientHeight < viewportH * MIN_VIEWPORT_COVERAGE_RATIO) continue;
+      if (el.clientWidth < viewportW * MIN_VIEWPORT_COVERAGE_RATIO * 0.5) continue;
 
       if (el.scrollHeight > bestScrollHeight) {
         bestScrollHeight = el.scrollHeight;

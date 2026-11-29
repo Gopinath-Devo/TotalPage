@@ -338,11 +338,25 @@
     const isElementTarget = metadata.scrollTarget === "element" && metadata.elementRect;
     const firstImg = await loadImage(frames[0].dataUrl);
 
+    // For an inner-scrollable-element capture (e.g. a chat app whose sidebar
+    // is fixed and only the main column scrolls), every frame is still a
+    // FULL viewport screenshot — only the container's own column actually
+    // has new content between frames. The final image is therefore full
+    // viewport width (so the sidebar/header survive), with extra height
+    // added only for whatever scrolled content doesn't fit in one view.
+    let containerLeftPx = 0, containerTopPx = 0, containerWidthPx = 0, containerClientHeightPx = 0;
     let targetWidthPx, totalHeightPx;
     if (isElementTarget) {
       const rect = metadata.elementRect;
-      targetWidthPx = Math.max(1, Math.round(rect.width * dpr));
-      totalHeightPx = Math.max(1, Math.round((metadata.scrollHeight || rect.height) * dpr));
+      containerLeftPx = Math.max(0, Math.round(rect.left * dpr));
+      containerTopPx = Math.max(0, Math.round(rect.top * dpr));
+      containerClientHeightPx = Math.round(rect.height * dpr);
+      targetWidthPx = firstImg.naturalWidth;
+      containerWidthPx = Math.min(targetWidthPx - containerLeftPx, Math.round(rect.width * dpr));
+      totalHeightPx = Math.max(
+        firstImg.naturalHeight,
+        containerTopPx + Math.round((metadata.scrollHeight || rect.height) * dpr)
+      );
     } else {
       targetWidthPx = firstImg.naturalWidth;
       totalHeightPx = Math.max(
@@ -370,20 +384,56 @@
       remainingHeight -= tileH;
     }
 
+    // For the inner-scroll-element case, pre-fill every canvas/tile that
+    // extends past one full viewport with the pixel row from the bottom
+    // edge of frame 0, stretched downward. Most app shells have a solid
+    // (or near-solid) background beside the scroll column, so this reads
+    // as a seamless continuation of the sidebar/chrome rather than a blank
+    // gap, without us having to fabricate content that was never captured.
+    if (isElementTarget && totalHeightPx > firstImg.naturalHeight) {
+      const edgeSrcY = Math.max(0, firstImg.naturalHeight - 1);
+      const fillInto = (ctx, canvasOffsetY, canvasHeight) => {
+        const fillStart = Math.max(firstImg.naturalHeight, canvasOffsetY);
+        const fillEnd = canvasOffsetY + canvasHeight;
+        if (fillEnd <= fillStart) return;
+        ctx.drawImage(
+          firstImg,
+          0, edgeSrcY, firstImg.naturalWidth, 1,
+          0, fillStart - canvasOffsetY, targetWidthPx, fillEnd - fillStart
+        );
+      };
+      fillInto(pCtx, 0, primaryHeight);
+      for (const tile of extraTiles) {
+        fillInto(tile.canvas.getContext("2d"), tile.offsetY, tile.canvas.height);
+      }
+    }
+
     for (let i = 0; i < frames.length; i++) {
       const frame = frames[i];
       const img = i === 0 ? firstImg : await loadImage(frame.dataUrl);
 
-      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-      if (isElementTarget) {
-        const rect = metadata.elementRect;
-        sx = Math.max(0, Math.round(rect.left * dpr));
-        sy = Math.max(0, Math.round(rect.top * dpr));
-        sw = Math.min(img.naturalWidth - sx, Math.round(rect.width * dpr));
-        sh = Math.min(img.naturalHeight - sy, Math.round(rect.height * dpr));
+      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight, destY, drawW = targetWidthPx;
+
+      if (isElementTarget && i === 0) {
+        // Frame 0 is the full shell (sidebar/header + the container's
+        // initial view) drawn exactly where it was captured — this is what
+        // naturally places the container's first screenful at
+        // containerTopPx, with no special-case math needed.
+        destY = 0;
+      } else if (isElementTarget) {
+        // Every later frame only contributes the container's own column —
+        // everything else in that screenshot is the same fixed chrome
+        // already drawn from frame 0, so redrawing it would just repeat it.
+        sx = containerLeftPx;
+        sy = Math.max(0, Math.round(metadata.elementRect.top * dpr));
+        sw = Math.min(img.naturalWidth - sx, containerWidthPx);
+        sh = Math.min(img.naturalHeight - sy, containerClientHeightPx);
+        drawW = sw;
+        destY = containerTopPx + Math.round((frame.scrollY || 0) * dpr);
+      } else {
+        destY = Math.round((frame.scrollY || 0) * dpr);
       }
 
-      let destY = Math.round((frame.scrollY || 0) * dpr);
       let drawH = sh;
 
       if (frame.isLastFrame && frames.length > 1 && metadata.lastFrameCropHeight) {
@@ -395,9 +445,11 @@
         }
       }
 
+      const destX = isElementTarget && i > 0 ? containerLeftPx : 0;
+
       if (destY < primaryHeight) {
         const clipH = Math.min(drawH, primaryHeight - destY);
-        pCtx.drawImage(img, sx, sy, sw, clipH, 0, destY, targetWidthPx, clipH);
+        pCtx.drawImage(img, sx, sy, sw, clipH, destX, destY, drawW, clipH);
       }
 
       for (const tile of extraTiles) {
@@ -408,7 +460,7 @@
         if (overlapEnd > overlapStart) {
           const sliceSrcY = sy + (overlapStart - destY);
           const sliceH = overlapEnd - overlapStart;
-          tile.canvas.getContext("2d").drawImage(img, sx, sliceSrcY, sw, sliceH, 0, overlapStart - tileStart, targetWidthPx, sliceH);
+          tile.canvas.getContext("2d").drawImage(img, sx, sliceSrcY, sw, sliceH, destX, overlapStart - tileStart, drawW, sliceH);
         }
       }
     }

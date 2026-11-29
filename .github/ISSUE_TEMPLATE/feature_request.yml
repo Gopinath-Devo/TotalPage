@@ -1,0 +1,57 @@
+name: 💡 Feature request
+description: Suggest an idea or improvement for TotalPage.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion! Please describe the problem you're trying to solve as well as the feature itself — it helps figure out the best way to address it.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Is your request related to something that's frustrating or missing today?
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Describe the feature you'd like
+      description: A clear description of what you want to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative solutions or workarounds you've tried or thought about.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of TotalPage does this relate to?
+      multiple: true
+      options:
+        - Capture engine (scrolling / stitching)
+        - Annotation studio (editor tools)
+        - PDF export
+        - Settings / Permissions
+        - Popup UI
+        - Something else
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots, or links to similar features elsewhere.
+    validations:
+      required: false

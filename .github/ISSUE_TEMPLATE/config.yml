@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: ❓ Question / support
+    url: https://github.com/Gopinath-Devo/TotalPage/discussions
+    about: Have a question or need help? Start a discussion instead of opening an issue.
+  - name: ☕ Support the project
+    url: https://www.buymeacoffee.com/DeluluTechCraft
+    about: If TotalPage has been useful to you, consider buying a coffee.

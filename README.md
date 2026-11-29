@@ -88,9 +88,19 @@ TotalPage/
 └── icons/
 ```
 
+## Reporting issues
+
+Found a bug, or have an idea for something TotalPage should do? Please open an issue using one of the templates below — they ask for the details (browser/version, repro steps, console errors, etc.) that make it much faster to track down and fix:
+
+- 🐞 [Report a bug](https://github.com/Gopinath-Devo/TotalPage/issues/new?template=bug_report.yml)
+- 💡 [Request a feature](https://github.com/Gopinath-Devo/TotalPage/issues/new?template=feature_request.yml)
+- 📋 [Browse all issues](https://github.com/Gopinath-Devo/TotalPage/issues)
+
+Have a question instead? Use [Discussions](https://github.com/Gopinath-Devo/TotalPage/discussions) rather than opening an issue.
+
 ## Contributing
 
-Issues and pull requests are welcome. Please use the issue templates when filing a bug report or feature request so the relevant details are captured up front.
+Pull requests are welcome. For anything beyond a small fix, please open an issue first (using a template above) to discuss what you'd like to change.
 
 ## Support
 

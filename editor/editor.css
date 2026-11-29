@@ -1,44 +1,48 @@
-/* TotalPage — Studio Styles
+/* TotalPage — Studio Styles — Theme v1.0.1
    (c) 2026 Delelu Tech Craft — MIT Licensed
-   Palette sampled from the "Finance Dashboard v1" reference: deep charcoal
-   base, elevated slate cards/sidebar, and a vivid finance-orange accent.
-   Corners are softly rounded throughout to match that reference — nothing
-   here is sharp/rectangular; circular elements (avatars, dots, spinners)
-   stay fully round. */
+   "Utilitarian Minimalism / Functional UI / Flat E-commerce UI": white
+   background, thin 1px gray borders, clean sans-serif, zero border-radius
+   everywhere, and a single accent color (deep green) reserved strictly for
+   buttons — state indicators (checkboxes, toggles, badges, selected rows)
+   use neutral dark/gray instead of the accent, so the accent never appears
+   as noise outside an actual clickable control. */
 
 :root {
-  --bar-bg: #15171A;        /* Outer charcoal background */
-  --bar-text: #F3F5F7;
-  --bar-muted: #898C94;
-  --bg-workspace: #15171A;
-  --bg-page: #15171A;
-  --bg-surface: #383B42;    /* Elevated slate (cards, toolbar, panels) */
-  --bg-surface-2: #2E3138;  /* Slightly recessed surface (inputs, pills) */
-  --sidebar-bg: #242830;
-  --border: #454952;        /* Visible stroke on dark surfaces */
-  --text: #F3F5F7;
-  --text-muted: #898C94;
-  --accent: #F4502B;        /* Finance Orange */
-  --accent-hover: #D43D1C;
-  --danger: #EF4444;
-  --hover-bg: #32353c;
-  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-  --cb-bg: #2E3138;
-  --cb-border: #52565f;
-  --ok: #22C55E;
-  --radius-lg: 16px;
-  --radius-md: 12px;
-  --radius-sm: 8px;
+  --bar-bg: #ffffff;
+  --bar-text: #1a1a1a;
+  --bar-muted: #666666;
+  --bg-workspace: #f2f2f2;   /* neutral backdrop behind the canvas */
+  --bg-page: #ffffff;
+  --bg-surface: #ffffff;     /* cards, toolbar, panels */
+  --bg-surface-2: #f7f7f7;   /* recessed / panel surface */
+  --sidebar-bg: #f7f7f7;
+  --border: #e5e5e5;         /* thin gray divider */
+  --border-dark: #1a1a1a;    /* strong border / neutral state-indicator color */
+  --text: #1a1a1a;
+  --text-muted: #666666;
+  --accent: #044B2E;         /* reserved strictly for buttons */
+  --accent-hover: #033620;
+  --danger: #c0392b;
+  --hover-bg: #f7f7f7;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --cb-bg: #ffffff;
+  --cb-border: #c9c9c9;
+  --ok: #1a1a1a;  /* neutral — accent is reserved strictly for buttons */
+  --radius-lg: 0px;
+  --radius-md: 0px;
+  --radius-sm: 0px;
 }
 
-* { box-sizing: border-box; }
+/* Zero Border-Radius Rule, matching the reference storefront exactly —
+   no rounded or pill shapes anywhere in the UI chrome. */
+* { box-sizing: border-box; border-radius: 0 !important; }
 
 html, body {
   margin: 0;
   padding: 0;
   height: 100%;
   overflow: hidden;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg-workspace);
   color: var(--text);
 }
@@ -101,8 +105,8 @@ html, body {
   transition: background 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
 }
 
-.bar-icon-btn:hover { background: var(--bg-surface); opacity: 1; border-color: var(--border); }
-.bar-icon-btn.active { background: var(--bg-surface); opacity: 1; border-bottom: 2px solid var(--accent); }
+.bar-icon-btn:hover { background: var(--hover-bg); opacity: 1; border-color: var(--border); }
+.bar-icon-btn.active { background: var(--hover-bg); opacity: 1; border-bottom: 2px solid var(--accent); }
 
 /* ── Prominent Back Button ─────────────────────────────────────────────────
    Large, high-contrast, unmistakable. Pinned at the top-left. */
@@ -162,7 +166,7 @@ html, body {
   border-radius: var(--radius-sm);
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #15171A;
+  color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   display: flex;
@@ -188,8 +192,8 @@ html, body {
   cursor: pointer;
 }
 
-.tool-btn:hover:not(:disabled) { background: var(--bg-surface); color: var(--bar-text); border-color: var(--border); }
-.tool-btn.active { background: var(--bg-surface); color: var(--accent); border-bottom: 2px solid var(--accent); }
+.tool-btn:hover:not(:disabled) { background: var(--hover-bg); color: var(--bar-text); border-color: var(--border); }
+.tool-btn.active { background: var(--hover-bg); color: var(--accent); border-bottom: 2px solid var(--accent); }
 .tool-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 
 #colorPicker {
@@ -371,7 +375,11 @@ body.mode-view #stageWrapper:not(.fit-view) #mainCanvas {
 .stamp-banner.macos-frame { background: #f1f5f9; }
 .frame-top-row { display: flex; align-items: center; justify-content: space-between; }
 .mac-dots { display: flex; gap: 6px; }
-.mac-dots span { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+/* Exception to the zero-radius rule: this mockup dot is baked into the
+   exported screenshot as a macOS traffic-light dot, which must read as
+   circular or the exported image looks broken. Higher specificity + !important
+   wins over the global `* { border-radius: 0 !important }` rule above. */
+.mac-dots span { width: 11px; height: 11px; border-radius: 50% !important; display: inline-block; }
 .mac-dots span:nth-child(1) { background: #ff5f56; }
 .mac-dots span:nth-child(2) { background: #ffbd2e; }
 .mac-dots span:nth-child(3) { background: #27c93f; }
@@ -417,10 +425,10 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 
 #cropOverlay { position: absolute; inset: 0; pointer-events: none; }
 #cropBox { position: absolute; border: 2px dashed var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); pointer-events: auto; }
-#cropDimensions { position: absolute; top: -24px; left: 0; background: var(--accent); color: #15171A; font-size: 11px; font-weight: 700; padding: 2px 6px; line-height: 1.4; }
+#cropDimensions { position: absolute; top: -24px; left: 0; background: var(--accent); color: #ffffff; font-size: 11px; font-weight: 700; padding: 2px 6px; line-height: 1.4; }
 .crop-actions { position: absolute; bottom: -34px; right: 0; display: flex; gap: 6px; }
 .crop-actions button { border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
-#cropApply { background: var(--accent); color: #15171A; }
+#cropApply { background: var(--accent); color: #ffffff; }
 #cropCancel { background: var(--bg-surface); color: var(--text); border: 1px solid var(--border); }
 
 /* ── Left Layers Sidebar (Edit Mode, Collapsible) ─────────────────────────── */
@@ -501,7 +509,7 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 }
 
 .layer-item:hover { background: var(--hover-bg); }
-.layer-item.active { background: var(--accent); color: #15171A; font-weight: 600; }
+.layer-item.active { background: var(--bg-surface-2); color: var(--text); font-weight: 700; border-left: 3px solid var(--border-dark); }
 .layers-empty { padding: 16px 14px; font-size: 12px; color: var(--text-muted); }
 
 /* ── Right Properties / Frame Sidebar (Edit Mode) ─────────────────────────── */
@@ -530,7 +538,7 @@ body.mode-view #overlayCanvas { pointer-events: none; }
   cursor: pointer;
 }
 .option-item:hover { background: var(--hover-bg); }
-.option-item.active { background: var(--accent); color: #15171A; font-weight: 500; }
+.option-item.active { background: var(--bg-surface-2); color: var(--text); font-weight: 700; border-left: 3px solid var(--border-dark); }
 
 .prop-grid {
   display: grid;
@@ -633,18 +641,18 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 }
 
 .tp-checkbox:hover .tp-checkbox__box {
-  border-color: var(--accent);
+  border-color: var(--border-dark);
 }
 
 .tp-checkbox__input:checked ~ .tp-checkbox__box {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--border-dark);
+  border-color: var(--border-dark);
 }
 
 .tp-checkbox__check {
   width: 12px;
   height: 12px;
-  color: #15171A;
+  color: #ffffff;
   stroke-dasharray: 24;
   stroke-dashoffset: 24;
   transform: scale(0.85);
@@ -688,7 +696,7 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 .settings-layout { max-width: 880px; margin: 0 auto; display: flex; gap: 32px; align-items: flex-start; }
 .settings-nav { width: 170px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
 .settings-nav a { padding: 8px 12px; border-radius: 8px; text-decoration: none; font-size: 13px; color: var(--text-muted); }
-.settings-nav a.active, .settings-nav a:hover { background: var(--bg-surface); color: var(--text); font-weight: 600; }
+.settings-nav a.active, .settings-nav a:hover { background: var(--hover-bg); color: var(--text); font-weight: 600; }
 .settings-version { margin-top: 16px; padding: 0 12px; font-size: 11px; color: var(--text-muted); line-height: 1.5; }
 .settings-content { flex: 1; }
 .settings-group { margin-top: 24px; }
@@ -699,10 +707,10 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 .setting-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .setting-sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.4; }
 .setting-divider { height: 1px; background: var(--border); }
-.free-badge { font-size: 10px; font-weight: 700; color: #15171A; background: var(--accent); padding: 2px 8px; border-radius: 999px; }
+.free-badge { font-size: 10px; font-weight: 700; color: var(--text); background: transparent; border: 1px solid var(--border-dark); padding: 2px 7px; }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; }
 .segmented button { padding: 6px 20px; border: none; background: var(--bg-surface); color: var(--text); font-size: 13px; cursor: pointer; }
-.segmented button.active { background: var(--accent); color: #15171A; font-weight: 700; }
+.segmented button.active { background: var(--accent); color: #ffffff; font-weight: 700; }
 .opt-select, .opt-number, .opt-text { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text); font-size: 13px; }
 .opt-number { width: 90px; }
 .opt-text { width: 170px; }
@@ -711,8 +719,8 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .slider { position: absolute; cursor: pointer; inset: 0; background: var(--border); border: 1px solid var(--cb-border); border-radius: 999px; transition: 0.2s; }
 .slider::before { content: ""; position: absolute; height: 14px; width: 14px; left: 2px; bottom: 2px; background: var(--text); border-radius: 50%; transition: 0.2s; }
-.switch input:checked + .slider { background: var(--accent); border-color: var(--accent); }
-.switch input:checked + .slider::before { transform: translateX(18px); background: #15171A; }
+.switch input:checked + .slider { background: var(--border-dark); border-color: var(--border-dark); }
+.switch input:checked + .slider::before { transform: translateX(18px); background: #ffffff; }
 
 /* ── Permissions Badges (GRANTED / NOT GRANTED) ───────────────────────────── */
 
@@ -724,7 +732,7 @@ body.mode-view #overlayCanvas { pointer-events: none; }
   border: 1px solid currentColor;
   border-radius: 999px;
 }
-.perm-badge.granted { color: var(--ok); }
+.perm-badge.granted { color: var(--border-dark); font-weight: 800; }
 .perm-badge.not-granted { color: var(--text-muted); }
 .perm-action-btn {
   padding: 6px 14px;
@@ -737,7 +745,7 @@ body.mode-view #overlayCanvas { pointer-events: none; }
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.perm-action-btn:hover { background: var(--accent); color: #15171A; }
+.perm-action-btn:hover { background: var(--accent); color: #ffffff; }
 .perm-action-btn.revoke { border-color: var(--danger); color: var(--danger); }
 .perm-action-btn.revoke:hover { background: var(--danger); color: #ffffff; }
 .perm-note { font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.4; }
@@ -814,3 +822,25 @@ body.mode-view #overlayCanvas { pointer-events: none; }
 }
 
 .btn-danger:hover { background: #dc2626; }
+
+/* ── Buy Me a Coffee (Settings → Support) ─────────────────────────────────── */
+
+.bmc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bmc-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.bmc-btn-icon { font-size: 14px; line-height: 1; }

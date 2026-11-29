@@ -109,6 +109,7 @@
     permDownloadsBtn: document.getElementById("permDownloadsBtn"),
     permClipboardBadge: document.getElementById("permClipboardBadge"),
     permClipboardBtn: document.getElementById("permClipboardBtn"),
+    bmcBtn: document.getElementById("bmcBtn"),
 
     toast: document.getElementById("toast"),
   };
@@ -1315,6 +1316,20 @@
       showToast("Clipboard access is blocked by the browser for this page");
     }
     refreshOptionalPermStatus();
+  });
+
+  /* =========================================================================
+   *  Buy Me a Coffee (Settings → Support)
+   *
+   *  The BMC floating-widget <script> cannot run inside an extension page —
+   *  Chrome/Edge's MV3 content-security-policy for extension_pages only
+   *  allows scripts from 'self', so a remote host like cdnjs.buymeacoffee.com
+   *  is blocked outright. Linking out to the hosted BMC page in a new tab is
+   *  the reliable equivalent inside an extension.
+   * ======================================================================= */
+
+  els.bmcBtn.addEventListener("click", () => {
+    chrome.tabs.create({ url: "https://www.buymeacoffee.com/DeluluTechCraft" });
   });
 
   /* =========================================================================

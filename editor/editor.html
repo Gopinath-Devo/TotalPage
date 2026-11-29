@@ -17,11 +17,7 @@
         <span>Back</span>
       </button>
       <div class="brand">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/>
-          <path d="M3 8.5h18" stroke="currentColor" stroke-width="1.8"/>
-          <path d="M7 13.5h10M7 17h6" stroke="#F4502B" stroke-width="2" stroke-linecap="round"/>
-        </svg>
+        <img src="../icons/icon-32.png" width="20" height="20" alt="" aria-hidden="true">
         <span id="brandTitle">TotalPage</span>
       </div>
     </div>
@@ -325,7 +321,8 @@
           <a href="#opt-pdf">PDF export</a>
           <a href="#opt-downloads">Downloads</a>
           <a href="#opt-permissions">Permissions</a>
-          <div class="settings-version">TotalPage v1.0.0<br>Changes save automatically</div>
+          <a href="#opt-support">Support</a>
+          <div class="settings-version">TotalPage v1.0.1<br>Changes save automatically</div>
         </nav>
 
         <div class="settings-content">
@@ -482,6 +479,23 @@
                   <div class="setting-sub">Needed for one-click "Copy to Clipboard" exports from the editor.</div>
                 </div>
                 <button id="permClipboardBtn" class="perm-action-btn" type="button">Request</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="opt-support" class="settings-group">
+            <h3>Support</h3>
+            <p class="group-desc">TotalPage is 100% free, with no accounts and no telemetry.</p>
+            <div class="settings-card support-card">
+              <div class="setting-item">
+                <div>
+                  <div class="setting-title">Enjoying TotalPage?</div>
+                  <div class="setting-sub">Thanks for downloading TotalPage! If you find it useful, consider buying me a coffee to support my work. Every bit of support means a lot.</div>
+                </div>
+                <button id="bmcBtn" class="bmc-btn" type="button">
+                  <span class="bmc-btn-icon" aria-hidden="true">☕</span>
+                  Buy me a coffee
+                </button>
               </div>
             </div>
           </div>

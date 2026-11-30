@@ -26,6 +26,14 @@
   /** @type {Array<{el: HTMLElement, originalVisibility: string}>} */
   let fixedStickyElements = [];
 
+  /**
+   * Viewport-relative bounding rects measured on the previous frame, keyed
+   * by element, for the geometric "pinned" detector (see
+   * detectAndTrackPinnedByGeometry). Reset at the start of each capture.
+   * @type {Map<HTMLElement, {top:number, left:number, width:number, height:number}>}
+   */
+  let lastFrameRects = new Map();
+
   /** Original scroll-behavior values so we can restore them. */
   let originalScrollBehaviorHTML = "";
   let originalScrollBehaviorBody = "";
@@ -300,6 +308,99 @@
     }
   }
 
+  const PINNED_CANDIDATE_MIN_SIZE = 28;
+  const PINNED_EDGE_MARGIN = 300; // px from the top/bottom viewport edge
+
+  /**
+   * CSS-based fixed/sticky detection misses a very common pattern: a chat
+   * composer or toolbar that's simply the last flex child of a 100vh flex
+   * column (`flex-shrink: 0`), with `position: static`. It visually stays
+   * put exactly like a fixed element, but getComputedStyle(...).position
+   * never says so, so collectFixedStickyElements never catches it.
+   *
+   * This is a behavioral/geometric detector instead: it measures each
+   * reasonably large element near the top or bottom edge of the viewport
+   * every frame, and if an element's viewport-relative rect is identical
+   * to what it measured on the PREVIOUS frame despite a real scroll having
+   * happened in between, that element didn't move with the page — i.e. odds
+   * are overwhelming it's pinned chrome, whatever CSS technique achieves
+   * it — and it gets added to the same hide-list as CSS-detected fixed/
+   * sticky elements. A brand-new element that only mounts partway through
+   * (e.g. a "jump to latest" button) needs one extra frame to be confirmed
+   * this way, since the check needs two measurements to compare.
+   */
+  function detectAndTrackPinnedByGeometry(root) {
+    const scanRoot = root || document;
+    const viewportH = window.innerHeight;
+
+    const walker = document.createTreeWalker(
+      scanRoot === document ? document.documentElement : scanRoot,
+      NodeFilter.SHOW_ELEMENT,
+      null
+    );
+    let node = walker.currentNode;
+    if (scanRoot !== document && node === scanRoot) node = walker.nextNode();
+
+    const seenThisPass = new Set();
+
+    while (node) {
+      if (node instanceof HTMLElement) {
+        let rect;
+        try {
+          rect = node.getBoundingClientRect();
+        } catch (_) {
+          node = walker.nextNode();
+          continue;
+        }
+
+        if (rect.width >= PINNED_CANDIDATE_MIN_SIZE && rect.height >= PINNED_CANDIDATE_MIN_SIZE) {
+          const nearTop = rect.top <= PINNED_EDGE_MARGIN;
+          const nearBottom = viewportH - rect.bottom <= PINNED_EDGE_MARGIN;
+
+          if (nearTop || nearBottom) {
+            seenThisPass.add(node);
+            const prev = lastFrameRects.get(node);
+
+            if (
+              prev &&
+              Math.abs(prev.top - rect.top) < 2 &&
+              Math.abs(prev.left - rect.left) < 2 &&
+              Math.abs(prev.width - rect.width) < 2 &&
+              Math.abs(prev.height - rect.height) < 2
+            ) {
+              const alreadyTracked = fixedStickyElements.some((e) => e.el === node);
+              if (!alreadyTracked) {
+                fixedStickyElements.push({
+                  el: node,
+                  originalVisibility: node.style.getPropertyValue("visibility"),
+                });
+              }
+            }
+
+            lastFrameRects.set(node, { top: rect.top, left: rect.left, width: rect.width, height: rect.height });
+          }
+        }
+
+        if (node.shadowRoot) {
+          try {
+            detectAndTrackPinnedByGeometry(node.shadowRoot);
+          } catch (_) {
+            // Best-effort.
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+
+    // Drop nodes we no longer see so a detached/replaced element can't leave
+    // a stale, ever-matching entry behind.
+    if (scanRoot === document) {
+      for (const key of lastFrameRects.keys()) {
+        if (!seenThisPass.has(key)) lastFrameRects.delete(key);
+      }
+    }
+  }
+
   /**
    * Re-scan the DOM for fixed/sticky elements and hide the full, up-to-date
    * set. This is the fix for floating UI that doesn't exist in the DOM yet
@@ -317,6 +418,11 @@
       collectFixedStickyElements();
     } catch (_) {
       // Best-effort — fall through to hiding whatever we already have.
+    }
+    try {
+      detectAndTrackPinnedByGeometry();
+    } catch (_) {
+      // Best-effort.
     }
     hideFixedSticky();
   }
@@ -419,6 +525,13 @@
       fixedStickyElements = [];
       collectFixedStickyElements();
 
+      // Establish the frame-0 baseline for the geometric pinned-element
+      // detector (see detectAndTrackPinnedByGeometry). This first call can
+      // only record positions, not match anything yet — nothing is hidden
+      // here, matching frame 0's natural look.
+      lastFrameRects = new Map();
+      detectAndTrackPinnedByGeometry();
+
       return { ready: true };
     } catch (err) {
       // Best-effort cleanup of anything that was already applied, so a
@@ -498,6 +611,7 @@
       // Restore fixed/sticky visibility.
       showFixedSticky();
       fixedStickyElements = [];
+      lastFrameRects = new Map();
 
       // Restore scroll-behavior.
       if (originalScrollBehaviorHTML) {

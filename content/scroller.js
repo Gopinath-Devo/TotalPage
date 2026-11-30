@@ -270,10 +270,17 @@
           try {
             const pos = getComputedStyle(node).position;
             if (pos === "fixed" || pos === "sticky") {
-              fixedStickyElements.push({
-                el: node,
-                originalVisibility: node.style.getPropertyValue("visibility"),
-              });
+              // Avoid tracking the same element twice when this runs again
+              // on a later frame (see rescanFixedSticky) — a duplicate
+              // entry would store a stale originalVisibility and hide/show
+              // it redundantly.
+              const alreadyTracked = fixedStickyElements.some((e) => e.el === node);
+              if (!alreadyTracked) {
+                fixedStickyElements.push({
+                  el: node,
+                  originalVisibility: node.style.getPropertyValue("visibility"),
+                });
+              }
             }
           } catch (_) {
             // getComputedStyle can throw on detached / special nodes.
@@ -291,6 +298,27 @@
       }
       node = walker.nextNode();
     }
+  }
+
+  /**
+   * Re-scan the DOM for fixed/sticky elements and hide the full, up-to-date
+   * set. This is the fix for floating UI that doesn't exist in the DOM yet
+   * at prepareCapture time — e.g. a "jump to latest" button that only
+   * mounts once the user (or our own scroll) has moved away from the live
+   * bottom of a chat. A one-time scan at frame 0 would never see it, so it
+   * would stay fully visible and get captured fresh in every later frame,
+   * appearing duplicated down the stitched page. Re-scanning before each
+   * frame catches it as soon as it mounts and hides it from then on; the
+   * `alreadyTracked` check in collectFixedStickyElements keeps this cheap
+   * and idempotent on frames where nothing new has appeared.
+   */
+  function rescanAndHideFixedSticky() {
+    try {
+      collectFixedStickyElements();
+    } catch (_) {
+      // Best-effort — fall through to hiding whatever we already have.
+    }
+    hideFixedSticky();
   }
 
   /**
@@ -410,13 +438,11 @@
    * @returns {Promise<{scrolled: boolean, actualPosition: number}>}
    */
   async function handleScrollTo(position, frame) {
-    // ── Fixed/sticky visibility ──────────────────────────────────────
-    if (frame > 0) {
-      hideFixedSticky();
-    } else {
-      // Frame 0 — keep natural page top appearance.
-      showFixedSticky();
-    }
+    // Frame 0 — keep the natural page-top appearance; any floating UI that
+    // only appears once scrolled away from the start shouldn't be visible
+    // yet anyway, but restore proactively in case a previous run left
+    // something hidden.
+    if (frame === 0) showFixedSticky();
 
     // ── Perform the scroll ──────────────────────────────────────────
     if (detectedScrollTarget === "element" && scrollableElement) {
@@ -433,6 +459,14 @@
 
     // Extra settle after images to allow layout reflow.
     await waitForSettle(25);
+
+    // ── Fixed/sticky visibility ──────────────────────────────────────
+    // Re-scan AFTER scrolling and settling, not before: floating UI such
+    // as a "jump to latest" button is often mounted in direct response to
+    // the current scroll position, so it may not exist in the DOM yet when
+    // this frame's scroll begins. Re-scanning here, right before the
+    // screenshot is taken, catches it as soon as it actually appears.
+    if (frame > 0) rescanAndHideFixedSticky();
 
     // ── Read actual position ────────────────────────────────────────
     let actualPosition;

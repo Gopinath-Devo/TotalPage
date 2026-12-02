@@ -166,15 +166,25 @@
     // duplicated in the stitched result.
     //
     // A candidate must have substantial, genuine extra content — both an
-    // absolute minimum and a meaningful fraction of its own visible height —
-    // and must plausibly BE the main content area (a large fraction of the
-    // viewport), not an incidental widget.
+    // absolute minimum and a meaningful fraction of its own visible height.
+    //
+    // An earlier version of this also required the candidate to cover a
+    // large fraction of the viewport's width and height, on the theory
+    // that "the main content area" should be roughly viewport-sized. That
+    // turned out to be too fragile in practice — a real, substantially-
+    // scrollable chat column can easily sit below a header or beside a
+    // sidebar narrow/short enough to fail an arbitrary coverage ratio,
+    // which wrongly rejected it and fell back to treating the page as a
+    // single viewport (scrollHeight ~= viewportHeight), truncating the
+    // capture to one frame. The absolute + relative meaningful-scroll
+    // checks below are what actually distinguish "genuinely needs several
+    // more screens of content" from "a few stray pixels of padding
+    // overflow", so they're kept; the coverage-ratio checks are not.
     let best = null;
     let bestScrollHeight = 0;
 
     const MIN_MEANINGFUL_SCROLL_PX = 160;
     const MIN_MEANINGFUL_SCROLL_RATIO = 0.3; // at least 30% more content than one view
-    const MIN_VIEWPORT_COVERAGE_RATIO = 0.5; // must span at least half the viewport
 
     const allElements = document.querySelectorAll("*");
     for (let i = 0; i < allElements.length; i++) {
@@ -190,8 +200,6 @@
       const meaningfulScroll = el.scrollHeight - el.clientHeight;
       if (meaningfulScroll < MIN_MEANINGFUL_SCROLL_PX) continue;
       if (meaningfulScroll < el.clientHeight * MIN_MEANINGFUL_SCROLL_RATIO) continue;
-      if (el.clientHeight < viewportH * MIN_VIEWPORT_COVERAGE_RATIO) continue;
-      if (el.clientWidth < viewportW * MIN_VIEWPORT_COVERAGE_RATIO * 0.5) continue;
 
       if (el.scrollHeight > bestScrollHeight) {
         bestScrollHeight = el.scrollHeight;

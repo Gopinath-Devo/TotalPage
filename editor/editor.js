@@ -51,6 +51,8 @@
     propOutlineSection: document.getElementById("propOutlineSection"),
     propColor: document.getElementById("propColor"),
     propWidth: document.getElementById("propWidth"),
+    propOpacity: document.getElementById("propOpacity"),
+    propOpacityVal: document.getElementById("propOpacityVal"),
     propRadiusSection: document.getElementById("propRadiusSection"),
     propRadiusHeading: document.getElementById("propRadiusHeading"),
     propRadius: document.getElementById("propRadius"),
@@ -337,28 +339,22 @@
     const dpr = metadata.devicePixelRatio || 1;
     const isElementTarget = metadata.scrollTarget === "element" && metadata.elementRect;
     const firstImg = await loadImage(frames[0].dataUrl);
+    const pageBg = metadata.pageBackground || "#ffffff";
 
-    // For an inner-scrollable-element capture (e.g. a chat app whose sidebar
-    // is fixed and only the main column scrolls), every frame is still a
-    // FULL viewport screenshot — only the container's own column actually
-    // has new content between frames. The final image is therefore full
-    // viewport width (so the sidebar/header survive), with extra height
-    // added only for whatever scrolled content doesn't fit in one view.
-    let containerLeftPx = 0, containerTopPx = 0, containerWidthPx = 0, containerClientHeightPx = 0;
-    let targetWidthPx, totalHeightPx;
+    const targetWidthPx = firstImg.naturalWidth;
+    let rectTopPx = 0, rectLeftPx = 0, rectWidthPx = targetWidthPx, rectHeightPx = firstImg.naturalHeight;
+    let bottomBarPx = 0, scrollHeightPx = 0, totalHeightPx = 0;
+
     if (isElementTarget) {
       const rect = metadata.elementRect;
-      containerLeftPx = Math.max(0, Math.round(rect.left * dpr));
-      containerTopPx = Math.max(0, Math.round(rect.top * dpr));
-      containerClientHeightPx = Math.round(rect.height * dpr);
-      targetWidthPx = firstImg.naturalWidth;
-      containerWidthPx = Math.min(targetWidthPx - containerLeftPx, Math.round(rect.width * dpr));
-      totalHeightPx = Math.max(
-        firstImg.naturalHeight,
-        containerTopPx + Math.round((metadata.scrollHeight || rect.height) * dpr)
-      );
+      rectTopPx = Math.max(0, Math.round(rect.top * dpr));
+      rectLeftPx = Math.max(0, Math.round(rect.left * dpr));
+      rectWidthPx = Math.min(firstImg.naturalWidth - rectLeftPx, Math.round(rect.width * dpr));
+      rectHeightPx = Math.min(firstImg.naturalHeight - rectTopPx, Math.round(rect.height * dpr));
+      bottomBarPx = Math.max(0, firstImg.naturalHeight - (rectTopPx + rectHeightPx));
+      scrollHeightPx = Math.max(rectHeightPx, Math.round((metadata.scrollHeight || rect.height) * dpr));
+      totalHeightPx = Math.max(firstImg.naturalHeight, rectTopPx + scrollHeightPx + bottomBarPx);
     } else {
-      targetWidthPx = firstImg.naturalWidth;
       totalHeightPx = Math.max(
         firstImg.naturalHeight,
         Math.round((metadata.scrollHeight || firstImg.naturalHeight / dpr) * dpr)
@@ -370,6 +366,8 @@
     primaryCanvas.width = targetWidthPx;
     primaryCanvas.height = primaryHeight;
     const pCtx = primaryCanvas.getContext("2d");
+    pCtx.fillStyle = pageBg;
+    pCtx.fillRect(0, 0, targetWidthPx, primaryHeight);
 
     const extraTiles = [];
     let remainingHeight = totalHeightPx - primaryHeight;
@@ -379,79 +377,22 @@
       const tileCanvas = document.createElement("canvas");
       tileCanvas.width = targetWidthPx;
       tileCanvas.height = tileH;
+      const tCtx = tileCanvas.getContext("2d");
+      tCtx.fillStyle = pageBg;
+      tCtx.fillRect(0, 0, targetWidthPx, tileH);
       extraTiles.push({ canvas: tileCanvas, offsetY: tileOffsetY });
       tileOffsetY += tileH;
       remainingHeight -= tileH;
     }
 
-    // For the inner-scroll-element case, pre-fill every canvas/tile that
-    // extends past one full viewport with the pixel row from the bottom
-    // edge of frame 0, stretched downward. Most app shells have a solid
-    // (or near-solid) background beside the scroll column, so this reads
-    // as a seamless continuation of the sidebar/chrome rather than a blank
-    // gap, without us having to fabricate content that was never captured.
-    if (isElementTarget && totalHeightPx > firstImg.naturalHeight) {
-      const edgeSrcY = Math.max(0, firstImg.naturalHeight - 1);
-      const fillInto = (ctx, canvasOffsetY, canvasHeight) => {
-        const fillStart = Math.max(firstImg.naturalHeight, canvasOffsetY);
-        const fillEnd = canvasOffsetY + canvasHeight;
-        if (fillEnd <= fillStart) return;
-        ctx.drawImage(
-          firstImg,
-          0, edgeSrcY, firstImg.naturalWidth, 1,
-          0, fillStart - canvasOffsetY, targetWidthPx, fillEnd - fillStart
-        );
-      };
-      fillInto(pCtx, 0, primaryHeight);
-      for (const tile of extraTiles) {
-        fillInto(tile.canvas.getContext("2d"), tile.offsetY, tile.canvas.height);
-      }
-    }
-
-    for (let i = 0; i < frames.length; i++) {
-      const frame = frames[i];
-      const img = i === 0 ? firstImg : await loadImage(frame.dataUrl);
-
-      let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight, destY, drawW = targetWidthPx;
-
-      if (isElementTarget && i === 0) {
-        // Frame 0 is the full shell (sidebar/header + the container's
-        // initial view) drawn exactly where it was captured — this is what
-        // naturally places the container's first screenful at
-        // containerTopPx, with no special-case math needed.
-        destY = 0;
-      } else if (isElementTarget) {
-        // Every later frame only contributes the container's own column —
-        // everything else in that screenshot is the same fixed chrome
-        // already drawn from frame 0, so redrawing it would just repeat it.
-        sx = containerLeftPx;
-        sy = Math.max(0, Math.round(metadata.elementRect.top * dpr));
-        sw = Math.min(img.naturalWidth - sx, containerWidthPx);
-        sh = Math.min(img.naturalHeight - sy, containerClientHeightPx);
-        drawW = sw;
-        destY = containerTopPx + Math.round((frame.scrollY || 0) * dpr);
-      } else {
-        destY = Math.round((frame.scrollY || 0) * dpr);
-      }
-
-      let drawH = sh;
-
-      if (frame.isLastFrame && frames.length > 1 && metadata.lastFrameCropHeight) {
-        const cropPx = Math.round(metadata.lastFrameCropHeight * dpr);
-        if (cropPx > 0 && cropPx < sh) {
-          sy += sh - cropPx;
-          drawH = cropPx;
-          destY = totalHeightPx - cropPx;
-        }
-      }
-
-      const destX = isElementTarget && i > 0 ? containerLeftPx : 0;
-
+    const drawSliceToCanvases = (img, sx, sy, sw, drawH, dx, destY) => {
+      if (drawH <= 0 || sw <= 0) return;
       if (destY < primaryHeight) {
         const clipH = Math.min(drawH, primaryHeight - destY);
-        pCtx.drawImage(img, sx, sy, sw, clipH, destX, destY, drawW, clipH);
+        if (clipH > 0) {
+          pCtx.drawImage(img, sx, sy, sw, clipH, dx, destY, sw, clipH);
+        }
       }
-
       for (const tile of extraTiles) {
         const tileStart = tile.offsetY;
         const tileEnd = tileStart + tile.canvas.height;
@@ -460,8 +401,69 @@
         if (overlapEnd > overlapStart) {
           const sliceSrcY = sy + (overlapStart - destY);
           const sliceH = overlapEnd - overlapStart;
-          tile.canvas.getContext("2d").drawImage(img, sx, sliceSrcY, sw, sliceH, destX, overlapStart - tileStart, drawW, sliceH);
+          tile.canvas.getContext("2d").drawImage(img, sx, sliceSrcY, sw, sliceH, dx, overlapStart - tileStart, sw, sliceH);
         }
+      }
+    };
+
+    for (let i = 0; i < frames.length; i++) {
+      const frame = frames[i];
+      const img = i === 0 ? firstImg : await loadImage(frame.dataUrl);
+
+      // Frame 0 always draws the full viewport so sidebars and top headers are preserved.
+      if (i === 0) {
+        drawSliceToCanvases(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0);
+        continue;
+      }
+
+      if (isElementTarget) {
+        let sx = rectLeftPx;
+        let sy = rectTopPx;
+        const sw = rectWidthPx;
+        const sh = rectHeightPx;
+        let destY = rectTopPx + Math.round((frame.scrollY || 0) * dpr);
+        let drawH = sh;
+
+        if (frame.isLastFrame && metadata.lastFrameCropHeight) {
+          const cropPx = Math.round(metadata.lastFrameCropHeight * dpr);
+          if (cropPx > 0 && cropPx < sh) {
+            sy += sh - cropPx;
+            drawH = cropPx;
+            destY = rectTopPx + scrollHeightPx - cropPx;
+          }
+        }
+
+        drawSliceToCanvases(img, sx, sy, sw, drawH, rectLeftPx, destY);
+
+        if (frame.isLastFrame && bottomBarPx > 0) {
+          drawSliceToCanvases(
+            img,
+            rectLeftPx,
+            rectTopPx + rectHeightPx,
+            rectWidthPx,
+            bottomBarPx,
+            rectLeftPx,
+            rectTopPx + scrollHeightPx
+          );
+        }
+      } else {
+        const sx = 0;
+        let sy = 0;
+        const sw = img.naturalWidth;
+        const sh = img.naturalHeight;
+        let destY = Math.round((frame.scrollY || 0) * dpr);
+        let drawH = sh;
+
+        if (frame.isLastFrame && metadata.lastFrameCropHeight) {
+          const cropPx = Math.round(metadata.lastFrameCropHeight * dpr);
+          if (cropPx > 0 && cropPx < sh) {
+            sy += sh - cropPx;
+            drawH = cropPx;
+            destY = totalHeightPx - cropPx;
+          }
+        }
+
+        drawSliceToCanvases(img, sx, sy, sw, drawH, 0, destY);
       }
     }
 
@@ -571,7 +573,7 @@
     if (!points || points.length < 2) return;
     ctx.save();
     ctx.globalCompositeOperation = "multiply";
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.35 * (ctx.globalAlpha ?? 1);
     ctx.strokeStyle = color;
     ctx.lineWidth = strokeWidth * 5;
     ctx.lineCap = "round";
@@ -649,6 +651,7 @@
 
   function drawAnnotation(ctx, a) {
     ctx.save();
+    ctx.globalAlpha = a.opacity != null ? a.opacity : 1;
     switch (a.type) {
       case "arrow":
         drawArrow(ctx, a.x1, a.y1, a.x2, a.y2, a.color, a.strokeWidth);
@@ -765,6 +768,10 @@
     els.propRadiusSection.classList.toggle("hidden", !hasRadius);
     els.propTextSection.classList.toggle("hidden", !isText);
 
+    const opacity = a.opacity != null ? a.opacity : 1;
+    els.propOpacity.value = opacity;
+    els.propOpacityVal.textContent = `${Math.round(opacity * 100)}%`;
+
     if (hasFill) {
       els.propFillEnabled.checked = Boolean(a.fillEnabled);
       els.propFillColor.value = a.fillColor || "#ffffff";
@@ -823,10 +830,14 @@
       a.text = els.propTextContent.value || "Text";
     }
 
+    const op = Math.max(0.1, Math.min(1, Number(els.propOpacity.value) || 1));
+    a.opacity = op;
+    els.propOpacityVal.textContent = `${Math.round(op * 100)}%`;
+
     redraw();
   }
 
-  [els.propX, els.propY, els.propW, els.propH, els.propFillEnabled, els.propFillColor, els.propColor, els.propWidth, els.propRadius, els.propFontSize, els.propTextContent]
+  [els.propX, els.propY, els.propW, els.propH, els.propFillEnabled, els.propFillColor, els.propColor, els.propWidth, els.propOpacity, els.propRadius, els.propFontSize, els.propTextContent]
     .forEach((el) => {
       el.addEventListener("input", updateSelectedFromProps);
       el.addEventListener("change", updateSelectedFromProps);
@@ -1398,13 +1409,13 @@
   els.backBtn.addEventListener("click", () => setMode("view"));
   els.toggleLayersBtn.addEventListener("click", () => {
     const collapsed = els.layersSidebar.classList.toggle("collapsed");
-    els.toggleLayersBtn.textContent = collapsed ? "▶" : "◀";
     els.toggleLayersBtn.title = collapsed ? "Expand Layers" : "Collapse Layers";
+    els.toggleLayersBtn.setAttribute("aria-label", els.toggleLayersBtn.title);
   });
   els.togglePropsBtn.addEventListener("click", () => {
     const collapsed = els.frameSidebar.classList.toggle("collapsed");
-    els.togglePropsBtn.textContent = collapsed ? "◀" : "▶";
-    els.togglePropsBtn.title = collapsed ? "Expand Panel" : "Collapse Panel";
+    els.togglePropsBtn.title = collapsed ? "Expand Inspector" : "Collapse Inspector";
+    els.togglePropsBtn.setAttribute("aria-label", els.togglePropsBtn.title);
   });
   els.navFilesBtn.addEventListener("click", () => setMode(state.mode === "files" ? "view" : "files"));
   els.navSettingsBtn.addEventListener("click", () => setMode(state.mode === "settings" ? "view" : "settings"));

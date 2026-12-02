@@ -12,6 +12,12 @@
 (() => {
   "use strict";
 
+  // Guard against duplicate listener registration when re-injected on the same tab.
+  if (window.__totalpageScrollerLoaded) {
+    return;
+  }
+  window.__totalpageScrollerLoaded = true;
+
   // ── Persistent state across messages within one injection lifetime ──────────
 
   /** @type {"window"|"element"} */
@@ -23,16 +29,8 @@
   /** @type {{top: number, left: number, width: number, height: number}|null} */
   let elementRect = null;
 
-  /** @type {Array<{el: HTMLElement, originalVisibility: string}>} */
+  /** @type {Array<{el: HTMLElement, originalVisibility: string, originalOpacity: string, placement: "top"|"bottom"}>} */
   let fixedStickyElements = [];
-
-  /**
-   * Viewport-relative bounding rects measured on the previous frame, keyed
-   * by element, for the geometric "pinned" detector (see
-   * detectAndTrackPinnedByGeometry). Reset at the start of each capture.
-   * @type {Map<HTMLElement, {top:number, left:number, width:number, height:number}>}
-   */
-  let lastFrameRects = new Map();
 
   /** Original scroll-behavior values so we can restore them. */
   let originalScrollBehaviorHTML = "";
@@ -107,6 +105,22 @@
     return Promise.all(promises).then(() => {});
   }
 
+  /**
+   * Read the page's effective background color so the editor can fill
+   * non-scrolling margin areas cleanly.
+   * @returns {string}
+   */
+  function getPageBackgroundColor() {
+    for (const el of [document.body, document.documentElement]) {
+      if (!el) continue;
+      const bg = getComputedStyle(el).backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {
+        return bg;
+      }
+    }
+    return "#ffffff";
+  }
+
   // ── Scroll-target detection ────────────────────────────────────────────────
 
   /**
@@ -149,42 +163,13 @@
         devicePixelRatio: window.devicePixelRatio,
         scrollTarget: "window",
         elementRect: null,
+        pageBackground: getPageBackgroundColor(),
       };
     }
 
     // ── SPA / dashboard: scan for the largest inner scrollable element ──
-    //
-    // This path only exists for genuine 100vh/overflow:hidden app shells
-    // (Notion, Slack, dashboards) where the real content lives in a nested
-    // scroll container. It must NOT fire on an ordinary page whose main
-    // container merely has a few extra pixels of internal overflow (padding,
-    // a sticky composer, rounding) — that previously caused two bugs at
-    // once: the final image was cropped to just that container (losing
-    // surrounding chrome like a fixed sidebar), and elements pinned to the
-    // container via flexbox (not position:fixed/sticky, so our sticky-hider
-    // never caught them) got captured fresh in every frame, appearing
-    // duplicated in the stitched result.
-    //
-    // A candidate must have substantial, genuine extra content — both an
-    // absolute minimum and a meaningful fraction of its own visible height.
-    //
-    // An earlier version of this also required the candidate to cover a
-    // large fraction of the viewport's width and height, on the theory
-    // that "the main content area" should be roughly viewport-sized. That
-    // turned out to be too fragile in practice — a real, substantially-
-    // scrollable chat column can easily sit below a header or beside a
-    // sidebar narrow/short enough to fail an arbitrary coverage ratio,
-    // which wrongly rejected it and fell back to treating the page as a
-    // single viewport (scrollHeight ~= viewportHeight), truncating the
-    // capture to one frame. The absolute + relative meaningful-scroll
-    // checks below are what actually distinguish "genuinely needs several
-    // more screens of content" from "a few stray pixels of padding
-    // overflow", so they're kept; the coverage-ratio checks are not.
     let best = null;
     let bestScrollHeight = 0;
-
-    const MIN_MEANINGFUL_SCROLL_PX = 160;
-    const MIN_MEANINGFUL_SCROLL_RATIO = 0.3; // at least 30% more content than one view
 
     const allElements = document.querySelectorAll("*");
     for (let i = 0; i < allElements.length; i++) {
@@ -198,8 +183,7 @@
       if (oy !== "auto" && oy !== "scroll") continue;
 
       const meaningfulScroll = el.scrollHeight - el.clientHeight;
-      if (meaningfulScroll < MIN_MEANINGFUL_SCROLL_PX) continue;
-      if (meaningfulScroll < el.clientHeight * MIN_MEANINGFUL_SCROLL_RATIO) continue;
+      if (meaningfulScroll <= 10) continue;
 
       if (el.scrollHeight > bestScrollHeight) {
         bestScrollHeight = el.scrollHeight;
@@ -227,6 +211,7 @@
         devicePixelRatio: window.devicePixelRatio,
         scrollTarget: "element",
         elementRect,
+        pageBackground: getPageBackgroundColor(),
       };
     }
 
@@ -246,24 +231,89 @@
       devicePixelRatio: window.devicePixelRatio,
       scrollTarget: "window",
       elementRect: null,
+      pageBackground: getPageBackgroundColor(),
     };
   }
 
-  // ── Fixed / sticky element management ──────────────────────────────────────
+  // ── Stationary element detection & management ─────────────────────────────
 
   /**
-   * Walk the DOM — including inside open Shadow DOMs — and collect every
-   * element whose computed position is `fixed` or `sticky`, skipping tiny
-   * elements (< 10 × 10). Stores references + their original visibility
-   * value so they can be restored exactly.
-   *
-   * @param {ParentNode} [root=document] - Root to walk; recurses into
-   *   `.shadowRoot` of any element that exposes one (open shadow roots only;
-   *   closed shadow roots are not reachable from content-script context).
+   * Read the current scroll position for the active scroll target.
+   * @returns {number}
    */
-  function collectFixedStickyElements(root) {
-    const scanRoot = root || document;
+  function getCurrentScrollTop() {
+    if (detectedScrollTarget === "element" && scrollableElement) {
+      return scrollableElement.scrollTop;
+    }
+    return (
+      window.pageYOffset ||
+      document.documentElement.scrollTop ||
+      (document.body ? document.body.scrollTop : 0)
+    );
+  }
 
+  /**
+   * Set the scroll position for the active scroll target instantly.
+   * @param {number} pos
+   */
+  function setCurrentScrollTop(pos) {
+    if (detectedScrollTarget === "element" && scrollableElement) {
+      scrollableElement.scrollTop = pos;
+    } else {
+      window.scrollTo({ top: pos, left: 0, behavior: "auto" });
+    }
+  }
+
+  /**
+   * Check whether an element is a transparent full-area wrapper container
+   * whose children (headers/composers) should be classified individually.
+   * @param {DOMRect} rect
+   * @param {CSSStyleDeclaration} style
+   * @param {number} refWidth
+   * @param {number} refHeight
+   * @returns {boolean}
+   */
+  function isTransparentFullWrapper(rect, style, refWidth, refHeight) {
+    return (
+      rect.height >= refHeight * 0.75 &&
+      rect.width >= refWidth * 0.75 &&
+      (!style.backgroundColor ||
+        style.backgroundColor === "rgba(0, 0, 0, 0)" ||
+        style.backgroundColor === "transparent") &&
+      style.backgroundImage === "none"
+    );
+  }
+
+  /**
+   * Classify a stationary element as `"bottom"` or `"top"`.
+   * @param {DOMRect} rect
+   * @param {number} refTop
+   * @param {number} refBottom
+   * @param {number} refHeight
+   * @returns {"top"|"bottom"}
+   */
+  function classifyPlacement(rect, refTop, refBottom, refHeight) {
+    const isBottomPinned =
+      rect.height < refHeight * 0.5 &&
+      rect.top > refTop + refHeight * 0.45 &&
+      rect.bottom >= refBottom - 150;
+    return isBottomPinned ? "bottom" : "top";
+  }
+
+  /**
+   * Walk the DOM (including open Shadow DOMs) and collect candidate elements
+   * for stationary detection:
+   *   • `position: fixed` or `position: sticky` elements
+   *   • Non-scrolling sibling/overlay elements overlapping `scrollableElement`
+   *   • Visible in-viewport elements to be verified by the scroll-probe
+   *
+   * @param {ParentNode} root
+   * @param {Set<HTMLElement>} seen
+   * @param {Array<{el: HTMLElement, rect: DOMRect, style: CSSStyleDeclaration, forceCollect: boolean}>} candidates
+   * @param {{isElementMode: boolean, elRect: DOMRect|null, vpW: number, vpH: number, refWidth: number, refHeight: number}} ctx
+   */
+  function gatherCandidates(root, seen, candidates, ctx) {
+    const scanRoot = root || document;
     const walker = document.createTreeWalker(
       scanRoot === document ? document.documentElement : scanRoot,
       NodeFilter.SHOW_ELEMENT,
@@ -271,42 +321,58 @@
     );
 
     let node = walker.currentNode;
-    // When starting from a shadow root, the TreeWalker's currentNode is the
-    // root itself (not an Element in the usual sense) — step to the first
-    // real child so we don't try to inspect the shadow root as an element.
     if (scanRoot !== document && node === scanRoot) {
       node = walker.nextNode();
     }
 
     while (node) {
-      if (node instanceof HTMLElement) {
-        // Skip very small elements to avoid false positives.
-        const rect = node.getBoundingClientRect();
-        if (rect.width >= 10 && rect.height >= 10) {
-          try {
-            const pos = getComputedStyle(node).position;
-            if (pos === "fixed" || pos === "sticky") {
-              // Avoid tracking the same element twice when this runs again
-              // on a later frame (see rescanFixedSticky) — a duplicate
-              // entry would store a stale originalVisibility and hide/show
-              // it redundantly.
-              const alreadyTracked = fixedStickyElements.some((e) => e.el === node);
-              if (!alreadyTracked) {
-                fixedStickyElements.push({
+      if (node instanceof HTMLElement && !seen.has(node)) {
+        const isRootOrAncestor =
+          node === document.documentElement ||
+          node === document.body ||
+          (ctx.isElementMode &&
+            (node === scrollableElement || node.contains(scrollableElement)));
+
+        if (!isRootOrAncestor) {
+          const rect = node.getBoundingClientRect();
+          const inViewport =
+            rect.width >= 10 &&
+            rect.height >= 10 &&
+            rect.bottom > 0 &&
+            rect.top < ctx.vpH &&
+            rect.right > 0 &&
+            rect.left < ctx.vpW;
+
+          if (inViewport) {
+            try {
+              const style = getComputedStyle(node);
+              const pos = style.position;
+              const isFixedOrSticky = pos === "fixed" || pos === "sticky";
+              const isNonScrollingOverlay =
+                ctx.isElementMode &&
+                !scrollableElement.contains(node) &&
+                rect.left < ctx.elRect.right &&
+                rect.right > ctx.elRect.left &&
+                rect.top < ctx.elRect.bottom &&
+                rect.bottom > ctx.elRect.top;
+
+              if (!isTransparentFullWrapper(rect, style, ctx.refWidth, ctx.refHeight)) {
+                candidates.push({
                   el: node,
-                  originalVisibility: node.style.getPropertyValue("visibility"),
+                  rect,
+                  style,
+                  forceCollect: isFixedOrSticky || isNonScrollingOverlay,
                 });
               }
+            } catch (_) {
+              // getComputedStyle can throw on detached / special nodes.
             }
-          } catch (_) {
-            // getComputedStyle can throw on detached / special nodes.
           }
         }
 
-        // Recurse into any open shadow root hosted on this element.
         if (node.shadowRoot) {
           try {
-            collectFixedStickyElements(node.shadowRoot);
+            gatherCandidates(node.shadowRoot, seen, candidates, ctx);
           } catch (_) {
             // Best-effort — some shadow roots may reject traversal.
           }
@@ -316,135 +382,171 @@
     }
   }
 
-  const PINNED_CANDIDATE_MIN_SIZE = 28;
-  const PINNED_EDGE_MARGIN = 300; // px from the top/bottom viewport edge
+  /**
+   * Collect all stationary elements using both CSS/DOM structure AND a live
+   * probe-scroll that measures which elements actually fail to move when the
+   * scroll target scrolls.
+   */
+  async function collectStationaryElements() {
+    const isElementMode =
+      detectedScrollTarget === "element" && Boolean(scrollableElement);
+    const elRect = isElementMode
+      ? scrollableElement.getBoundingClientRect()
+      : null;
+    const vpW = window.innerWidth;
+    const vpH = window.innerHeight;
+    const refTop = elRect ? elRect.top : 0;
+    const refBottom = elRect ? elRect.bottom : vpH;
+    const refWidth = elRect ? elRect.width : vpW;
+    const refHeight = refBottom - refTop;
+
+    const ctx = { isElementMode, elRect, vpW, vpH, refWidth, refHeight };
+    const candidates = [];
+    gatherCandidates(document, new Set(), candidates, ctx);
+
+    // Probe-scroll to empirically detect any stationary element regardless of
+    // how it is positioned (sticky, fixed, absolute, flex sibling, JS-pinned).
+    const maxScroll = isElementMode
+      ? Math.max(0, scrollableElement.scrollHeight - scrollableElement.clientHeight)
+      : Math.max(0, document.documentElement.scrollHeight - vpH);
+
+    const startScroll = getCurrentScrollTop();
+    let probeSuccess = false;
+    let actualDelta = 0;
+
+    if (maxScroll >= 30) {
+      const probeTarget =
+        startScroll + 150 <= maxScroll
+          ? startScroll + 150
+          : Math.max(0, startScroll - 150);
+
+      if (Math.abs(probeTarget - startScroll) >= 20) {
+        setCurrentScrollTop(probeTarget);
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 16)));
+        actualDelta = getCurrentScrollTop() - startScroll;
+        probeSuccess = Math.abs(actualDelta) >= 20;
+      }
+    }
+
+    const stationarySet = new Set();
+
+    for (const c of candidates) {
+      let isStationary = c.forceCollect;
+
+      if (!isStationary && probeSuccess) {
+        const newRect = c.el.getBoundingClientRect();
+        const moved = Math.abs(newRect.top - c.rect.top);
+        // If the scroll target moved by `actualDelta` but this element moved
+        // less than 25% of that delta, it is stationary in the viewport.
+        if (moved < Math.abs(actualDelta) * 0.25) {
+          // Only collect elements that overlap the scrollable area (or in
+          // window mode, anywhere in the viewport).
+          const overlapsTarget =
+            !isElementMode ||
+            (c.rect.left < elRect.right &&
+              c.rect.right > elRect.left &&
+              c.rect.top < elRect.bottom &&
+              c.rect.bottom > elRect.top);
+          if (overlapsTarget) {
+            isStationary = true;
+          }
+        }
+      }
+
+      if (isStationary) {
+        stationarySet.add(c.el);
+      }
+    }
+
+    // Restore original scroll position immediately after probing.
+    if (probeSuccess) {
+      setCurrentScrollTop(startScroll);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
+    // Deduplicate: if an ancestor is already in `stationarySet`, skip its
+    // descendants so we only toggle the outermost stationary container.
+    for (const c of candidates) {
+      if (!stationarySet.has(c.el)) continue;
+
+      let hasStationaryAncestor = false;
+      let parent = c.el.parentElement;
+      while (parent) {
+        if (stationarySet.has(parent)) {
+          hasStationaryAncestor = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+      if (hasStationaryAncestor) continue;
+
+      fixedStickyElements.push({
+        el: c.el,
+        originalVisibility: c.el.style.getPropertyValue("visibility"),
+        originalOpacity: c.el.style.getPropertyValue("opacity"),
+        placement: classifyPlacement(c.rect, refTop, refBottom, refHeight),
+      });
+    }
+  }
 
   /**
-   * CSS-based fixed/sticky detection misses a very common pattern: a chat
-   * composer or toolbar that's simply the last flex child of a 100vh flex
-   * column (`flex-shrink: 0`), with `position: static`. It visually stays
-   * put exactly like a fixed element, but getComputedStyle(...).position
-   * never says so, so collectFixedStickyElements never catches it.
+   * Hide a collected element using both `opacity: 0 !important` (cannot be
+   * overridden by child `visibility: visible`) and `visibility: hidden !important`.
+   * @param {{el: HTMLElement}} entry
+   */
+  function hideElement(entry) {
+    try {
+      entry.el.style.setProperty("visibility", "hidden", "important");
+      entry.el.style.setProperty("opacity", "0", "important");
+    } catch (_) {
+      // Element may have been removed from the DOM.
+    }
+  }
+
+  /**
+   * Restore a single collected element to its original visibility & opacity.
+   * @param {{el: HTMLElement, originalVisibility: string, originalOpacity: string}} entry
+   */
+  function restoreElementVisibility(entry) {
+    try {
+      if (entry.originalVisibility) {
+        entry.el.style.setProperty("visibility", entry.originalVisibility);
+      } else {
+        entry.el.style.removeProperty("visibility");
+      }
+      if (entry.originalOpacity) {
+        entry.el.style.setProperty("opacity", entry.originalOpacity);
+      } else {
+        entry.el.style.removeProperty("opacity");
+      }
+    } catch (_) {
+      // Element may have been removed from the DOM.
+    }
+  }
+
+  /**
+   * Show or hide collected stationary elements for the current frame.
+   * Top/side elements are shown only on frame 0; bottom-pinned elements are
+   * shown only on the last frame (or all elements if single-frame).
    *
-   * This is a behavioral/geometric detector instead: it measures each
-   * reasonably large element near the top or bottom edge of the viewport
-   * every frame, and if an element's viewport-relative rect is identical
-   * to what it measured on the PREVIOUS frame despite a real scroll having
-   * happened in between, that element didn't move with the page — i.e. odds
-   * are overwhelming it's pinned chrome, whatever CSS technique achieves
-   * it — and it gets added to the same hide-list as CSS-detected fixed/
-   * sticky elements. A brand-new element that only mounts partway through
-   * (e.g. a "jump to latest" button) needs one extra frame to be confirmed
-   * this way, since the check needs two measurements to compare.
+   * @param {number} frame
+   * @param {number} totalFrames
    */
-  function detectAndTrackPinnedByGeometry(root) {
-    const scanRoot = root || document;
-    const viewportH = window.innerHeight;
-
-    const walker = document.createTreeWalker(
-      scanRoot === document ? document.documentElement : scanRoot,
-      NodeFilter.SHOW_ELEMENT,
-      null
-    );
-    let node = walker.currentNode;
-    if (scanRoot !== document && node === scanRoot) node = walker.nextNode();
-
-    const seenThisPass = new Set();
-
-    while (node) {
-      if (node instanceof HTMLElement) {
-        let rect;
-        try {
-          rect = node.getBoundingClientRect();
-        } catch (_) {
-          node = walker.nextNode();
-          continue;
-        }
-
-        if (rect.width >= PINNED_CANDIDATE_MIN_SIZE && rect.height >= PINNED_CANDIDATE_MIN_SIZE) {
-          const nearTop = rect.top <= PINNED_EDGE_MARGIN;
-          const nearBottom = viewportH - rect.bottom <= PINNED_EDGE_MARGIN;
-
-          if (nearTop || nearBottom) {
-            seenThisPass.add(node);
-            const prev = lastFrameRects.get(node);
-
-            if (
-              prev &&
-              Math.abs(prev.top - rect.top) < 2 &&
-              Math.abs(prev.left - rect.left) < 2 &&
-              Math.abs(prev.width - rect.width) < 2 &&
-              Math.abs(prev.height - rect.height) < 2
-            ) {
-              const alreadyTracked = fixedStickyElements.some((e) => e.el === node);
-              if (!alreadyTracked) {
-                fixedStickyElements.push({
-                  el: node,
-                  originalVisibility: node.style.getPropertyValue("visibility"),
-                });
-              }
-            }
-
-            lastFrameRects.set(node, { top: rect.top, left: rect.left, width: rect.width, height: rect.height });
-          }
-        }
-
-        if (node.shadowRoot) {
-          try {
-            detectAndTrackPinnedByGeometry(node.shadowRoot);
-          } catch (_) {
-            // Best-effort.
-          }
-        }
-      }
-      node = walker.nextNode();
+  function updateStationaryVisibility(frame, totalFrames) {
+    if (totalFrames <= 1) {
+      showFixedSticky();
+      return;
     }
 
-    // Drop nodes we no longer see so a detached/replaced element can't leave
-    // a stale, ever-matching entry behind.
-    if (scanRoot === document) {
-      for (const key of lastFrameRects.keys()) {
-        if (!seenThisPass.has(key)) lastFrameRects.delete(key);
-      }
-    }
-  }
+    const isFirst = frame === 0;
+    const isLast = frame === totalFrames - 1;
 
-  /**
-   * Re-scan the DOM for fixed/sticky elements and hide the full, up-to-date
-   * set. This is the fix for floating UI that doesn't exist in the DOM yet
-   * at prepareCapture time — e.g. a "jump to latest" button that only
-   * mounts once the user (or our own scroll) has moved away from the live
-   * bottom of a chat. A one-time scan at frame 0 would never see it, so it
-   * would stay fully visible and get captured fresh in every later frame,
-   * appearing duplicated down the stitched page. Re-scanning before each
-   * frame catches it as soon as it mounts and hides it from then on; the
-   * `alreadyTracked` check in collectFixedStickyElements keeps this cheap
-   * and idempotent on frames where nothing new has appeared.
-   */
-  function rescanAndHideFixedSticky() {
-    try {
-      collectFixedStickyElements();
-    } catch (_) {
-      // Best-effort — fall through to hiding whatever we already have.
-    }
-    try {
-      detectAndTrackPinnedByGeometry();
-    } catch (_) {
-      // Best-effort.
-    }
-    hideFixedSticky();
-  }
-
-  /**
-   * Hide all collected fixed/sticky elements by setting
-   * `visibility: hidden !important`.
-   */
-  function hideFixedSticky() {
     for (const entry of fixedStickyElements) {
-      try {
-        entry.el.style.setProperty("visibility", "hidden", "important");
-      } catch (_) {
-        // Element may have been removed from the DOM.
+      const shouldShow = entry.placement === "bottom" ? isLast : isFirst;
+      if (shouldShow) {
+        restoreElementVisibility(entry);
+      } else {
+        hideElement(entry);
       }
     }
   }
@@ -454,15 +556,7 @@
    */
   function showFixedSticky() {
     for (const entry of fixedStickyElements) {
-      try {
-        if (entry.originalVisibility) {
-          entry.el.style.setProperty("visibility", entry.originalVisibility);
-        } else {
-          entry.el.style.removeProperty("visibility");
-        }
-      } catch (_) {
-        // Element may have been removed from the DOM.
-      }
+      restoreElementVisibility(entry);
     }
   }
 
@@ -478,9 +572,9 @@
 
   /**
    * handler: prepareCapture
-   * Freeze scroll-behavior to "auto" and collect fixed/sticky elements.
+   * Freeze scroll-behavior to "auto" and collect stationary elements.
    */
-  function handlePrepareCapture() {
+  async function handlePrepareCapture() {
     const html = document.documentElement;
     const body = document.body;
 
@@ -492,12 +586,7 @@
         : "";
 
       // Remember current scroll position.
-      if (detectedScrollTarget === "element" && scrollableElement) {
-        originalScrollPosition = scrollableElement.scrollTop;
-      } else {
-        originalScrollPosition =
-          window.pageYOffset || html.scrollTop || (body ? body.scrollTop : 0);
-      }
+      originalScrollPosition = getCurrentScrollTop();
 
       // Force instant scrolling.
       html.style.setProperty("scroll-behavior", "auto", "important");
@@ -528,17 +617,10 @@
         (document.head || html).appendChild(style);
       }
 
-      // Collect fixed/sticky elements, including inside open Shadow DOMs
-      // (don't hide yet — Frame 0 keeps the natural page-top appearance).
+      // Collect stationary elements (CSS fixed/sticky, non-scrolling overlays,
+      // plus empirical scroll-probe detection).
       fixedStickyElements = [];
-      collectFixedStickyElements();
-
-      // Establish the frame-0 baseline for the geometric pinned-element
-      // detector (see detectAndTrackPinnedByGeometry). This first call can
-      // only record positions, not match anything yet — nothing is hidden
-      // here, matching frame 0's natural look.
-      lastFrameRects = new Map();
-      detectAndTrackPinnedByGeometry();
+      await collectStationaryElements();
 
       return { ready: true };
     } catch (err) {
@@ -551,19 +633,17 @@
 
   /**
    * handler: scrollTo
-   * Scroll to `position` and conditionally hide/show fixed/sticky elements
-   * based on the frame number.
+   * Scroll to `position` and conditionally hide/show fixed/sticky/overlapping
+   * elements based on the frame number and total frame count.
    *
-   * @param {number} position  - desired scrollTop value
-   * @param {number} frame     - 0-based frame index
+   * @param {number} position    - desired scrollTop value
+   * @param {number} frame       - 0-based frame index
+   * @param {number} totalFrames - total frames in this capture
    * @returns {Promise<{scrolled: boolean, actualPosition: number}>}
    */
-  async function handleScrollTo(position, frame) {
-    // Frame 0 — keep the natural page-top appearance; any floating UI that
-    // only appears once scrolled away from the start shouldn't be visible
-    // yet anyway, but restore proactively in case a previous run left
-    // something hidden.
-    if (frame === 0) showFixedSticky();
+  async function handleScrollTo(position, frame, totalFrames = 1) {
+    // ── Stationary element visibility ────────────────────────────────
+    updateStationaryVisibility(frame, totalFrames);
 
     // ── Perform the scroll ──────────────────────────────────────────
     if (detectedScrollTarget === "element" && scrollableElement) {
@@ -580,14 +660,6 @@
 
     // Extra settle after images to allow layout reflow.
     await waitForSettle(25);
-
-    // ── Fixed/sticky visibility ──────────────────────────────────────
-    // Re-scan AFTER scrolling and settling, not before: floating UI such
-    // as a "jump to latest" button is often mounted in direct response to
-    // the current scroll position, so it may not exist in the DOM yet when
-    // this frame's scroll begins. Re-scanning here, right before the
-    // screenshot is taken, catches it as soon as it actually appears.
-    if (frame > 0) rescanAndHideFixedSticky();
 
     // ── Read actual position ────────────────────────────────────────
     let actualPosition;
@@ -619,7 +691,6 @@
       // Restore fixed/sticky visibility.
       showFixedSticky();
       fixedStickyElements = [];
-      lastFrameRects = new Map();
 
       // Restore scroll-behavior.
       if (originalScrollBehaviorHTML) {
@@ -670,12 +741,15 @@
     }
 
     if (action === "prepareCapture") {
-      try {
-        sendResponse(handlePrepareCapture());
-      } catch (err) {
-        sendResponse({ error: err.message || "prepareCapture failed" });
-      }
-      return false;
+      (async () => {
+        try {
+          const result = await handlePrepareCapture();
+          sendResponse(result);
+        } catch (err) {
+          sendResponse({ error: err.message || "prepareCapture failed" });
+        }
+      })();
+      return true;
     }
 
     // Async handlers — return true to keep the message channel open.
@@ -684,7 +758,8 @@
         try {
           const result = await handleScrollTo(
             message.position ?? 0,
-            message.frame ?? 0
+            message.frame ?? 0,
+            message.totalFrames ?? 1
           );
           sendResponse(result);
         } catch (err) {

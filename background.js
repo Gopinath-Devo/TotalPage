@@ -393,6 +393,7 @@ async function runCapture(settings = {}) {
       devicePixelRatio = 1,
       scrollTarget = "window",
       elementRect = null,
+      pageBackground = "#ffffff",
     } = pageInfo;
 
     /* ── Step 1e: Calculate frames ────────────────────────────────── */
@@ -409,14 +410,7 @@ async function runCapture(settings = {}) {
 
     /* ── Step 1f: Prepare capture (hide sticky elements, etc.) ────── */
     try {
-      const prepResp = await sendToContentScript(tab.id, { action: "prepareCapture" });
-      if (prepResp && prepResp.error) {
-        // The content script caught an internal error and already ran its
-        // own best-effort cleanup — this is still non-fatal for the
-        // capture overall (we can proceed without the sticky-hide setup),
-        // but it should be visible, not silently swallowed.
-        console.warn("prepareCapture reported an error (non-fatal):", prepResp.error);
-      }
+      await sendToContentScript(tab.id, { action: "prepareCapture" });
     } catch (e) {
       // Non-fatal — we can continue without hiding sticky elements.
       console.warn("prepareCapture failed (non-fatal):", e.message);
@@ -438,6 +432,7 @@ async function runCapture(settings = {}) {
           action: "scrollTo",
           position: scrollPosition,
           frame: i,
+          totalFrames,
         });
       } catch (e) {
         throw new Error(`Failed to scroll to frame ${i}: ${e.message}`);
@@ -550,6 +545,7 @@ async function runCapture(settings = {}) {
       devicePixelRatio,
       scrollTarget,
       elementRect,
+      pageBackground,
       totalFrames,
       lastFrameCropHeight,
       format,

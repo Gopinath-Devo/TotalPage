@@ -409,7 +409,14 @@ async function runCapture(settings = {}) {
 
     /* ── Step 1f: Prepare capture (hide sticky elements, etc.) ────── */
     try {
-      await sendToContentScript(tab.id, { action: "prepareCapture" });
+      const prepResp = await sendToContentScript(tab.id, { action: "prepareCapture" });
+      if (prepResp && prepResp.error) {
+        // The content script caught an internal error and already ran its
+        // own best-effort cleanup — this is still non-fatal for the
+        // capture overall (we can proceed without the sticky-hide setup),
+        // but it should be visible, not silently swallowed.
+        console.warn("prepareCapture reported an error (non-fatal):", prepResp.error);
+      }
     } catch (e) {
       // Non-fatal — we can continue without hiding sticky elements.
       console.warn("prepareCapture failed (non-fatal):", e.message);
